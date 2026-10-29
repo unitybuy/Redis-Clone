@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	idleTimeOut    = 15 * time.Second
+	idleTimeOut    = 15 * time.Minute
 	maxClientLimit = 10
 )
 
@@ -44,6 +44,7 @@ func handleConnection(conn net.Conn, clients <-chan struct{}) {
 	writer := bufio.NewWriter(conn) //writer = *bufio.Writer
 	for {
 		conn.SetReadDeadline(time.Now().Add(idleTimeOut))
+
 		data, err := parser(reader) //func parser(r *bufio.Reader) struct, err
 		if err != nil {
 			//do something for err
