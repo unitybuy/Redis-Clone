@@ -41,7 +41,7 @@ func handleConnection(conn net.Conn, clients <-chan struct{}) {
 	}()
 
 	reader := bufio.NewReader(conn) //reader = *bufio.Reader
-	writer := bufio.NewWriter(conn) //writer = *bufio.Writer
+	w := RESPWriter{writer: bufio.NewWriter(conn)}
 	for {
 		conn.SetReadDeadline(time.Now().Add(idleTimeOut))
 
@@ -50,6 +50,13 @@ func handleConnection(conn net.Conn, clients <-chan struct{}) {
 			//do something for err
 		}
 		result := engine(&data)       //executes command
-		writeResponse(writer, result) //write response to client
+		err = Writer(&w, result) //write response to client
+		if err != nil {
+			// dp spmething for err
+		}
+		err = w.Flush()
+		if err != nil {
+			//do something
+		}
 	}
 }

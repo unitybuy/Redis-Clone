@@ -8,8 +8,20 @@ import (
 	"strings"
 )
 
+type ValueKind byte
+
+const (
+    KindSimpleString ValueKind = '+'
+    KindError        ValueKind = '-'
+    KindInteger      ValueKind = ':'
+    KindBulkString   ValueKind = '$'
+    KindArray        ValueKind = '*'
+	maxBulkLength int64 = 536870912
+	maxLineLength int64 = 64 * 1024
+)
+
 type Data struct {
-	Kind      byte
+	Kind      ValueKind
 	Number    int64
 	Err       error
 	SimpleStr string
@@ -18,8 +30,6 @@ type Data struct {
 	isNull    bool
 }
 
-const maxBulkLength = 536870912
-const maxLineLength = 64 * 1024
 
 func parser(r *bufio.Reader) (Data, error) {
 	data := Data{}
@@ -27,39 +37,50 @@ func parser(r *bufio.Reader) (Data, error) {
 	if err != nil {
 		return Data{}, err
 	}
-	data.Kind = Kind
-	switch Kind {
-	case '+':
+	data.Kind = ValueKind(Kind)
+	switch data.Kind {
+	
+	case KindSimpleString:
 		data.SimpleStr, err = parseSimpleString(r)
-	case '-':
+	
+	case KindError:
 		data.Err, err = parseErr(r)
-	case ':':
+
+	case KindInteger:
 		data.Number, err = parseInt(r)
-	case '$':
+
+	case KindBulkString:
 		data.BulkStr, data.isNull, err = parseBulkString(r)
 		if err != nil {
 			return Data{}, err
 		}
 
-	case '*':
+	case KindArray:
 		data.Arr, data.isNull, err = parseArray(r)
 		if parseErr != nil {
 			return Data{}, err
 		}
+	
 	default:
 		return Data{}, errors.New("Unknown RESP type")
+	
 	}
+	
 	if err != nil {
 		return Data{}, err
+	
 	}
+	
 	return data, nil
+
 }
+
 func readLine(r *bufio.Reader) (string, error) {
 	line, err := r.ReadString('\n')
 	if err != nil {
 		return "", err
 	}
-	if len(line) > maxLineLength {
+	if int64(len(line)) > maxLineLength {
 		return "", errors.New("Line too long")
 	}
 	if !strings.HasSuffix(line, "\r\n") {
@@ -110,7 +131,7 @@ func parseBulkString(r *bufio.Reader) ([]byte, bool, error) {
 		return []byte{}, false, nil
 	} else if length == -1 {
 		return nil, true, nil
-	} else if length > maxBulkLength {
+	} else if int64(length) > maxBulkLength {
 		return []byte{}, false, errors.New("Bulk String limit : 512 MegaBytes")
 	}
 	Bytes := make([]byte, length)
