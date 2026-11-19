@@ -16,8 +16,8 @@ func NewEngine() *Engine {
 	return &engine
 }
 
-func (e *Engine) Eget(i int, Key Data) ([]byte, bool) {
-	value, ok :=  e.Databases[i].Db[string(Key.BulkStr)]
+func (e *Engine) Eget (selectedDb int, Key Data, Value Data) ([]byte, bool){
+	value, ok :=  e.Databases[selectedDb].Db[string(Key.BulkStr)]
 	if !ok {
 		return nil, ok
 	}

@@ -4,45 +4,44 @@ import ("errors"
 "strings")
 
 type Command struct {
-	Handler func(e *Engine, args []Data) Data
+	Handler func(*Client,[]Data) Data
 	Arity int
 }
 var commands =  map[string]Command{
 		"PING":{
-			Handler: HandlePing,
+			Handler: (*Client).HandlePing,
 			Arity: -2,
 		},
 		"ECHO": Command{
-			Handler: HandleEcho,
+			Handler: (*Client).HandleEcho,
 			Arity: 2,
 		},
 		"QUIT": Command{
-			Handler: HandleQuit,
+			Handler: (*Client).HandleQuit,
 			Arity: 1,
 		},
 		"SELECT": {
-			Handler: HandleSelect,
+			Handler: (*Client).HandleSelect,
 			Arity: 2,
 		},
 		"INFO": {
-			Handler: HandleInfo,
+			Handler: (*Client).HandleInfo,
 			Arity: -1,
 		},
 		"SET": {
-			Handler: HandleSet,
+			Handler: (*Client).HandleSet,
 			Arity: -5,
 		},
 	}
 
-func Dispatcher(request *Data) (Data ,error){
+func Dispatcher(client *Client, request *Data) (Data ,error){
 	if request.Kind == KindArray && len(request.Arr) > 0 {
 		Args := request.Arr
 		handler, err := validateCommand(Args)
 		if err != nil {
 			return Data{},err
 		}
-		e := NewEngine()
-		Response := handler.Handler(e, Args)
+		Response := handler.Handler(client, Args)
 		return Response, nil
 	}
 	return Data{}, errors.New("")

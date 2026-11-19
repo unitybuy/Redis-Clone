@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"net"
 	"os"
@@ -15,6 +14,7 @@ const (
 )
 
 func main() {
+	engine := NewEngine()
 	listen, err := net.Listen("tcp", ":8080") //listening socket
 	if err != nil {
 		fmt.Printf("Error: %v", err)
@@ -29,34 +29,9 @@ func main() {
 			continue
 		}
 		clients <- struct{}{}
-
-		go handleConnection(conn, clients) // goroutine to handle each incoming connection simultaneosly
+		Client := NewClient(conn, engine)
+		go Client.handleConnection(clients) // goroutine to handle each incoming connection simultaneosly
 	}
 }
 
-func handleConnection(conn net.Conn, clients <-chan struct{}) {
-	defer func() {
-		conn.Close()
-		<-clients
-	}()
-	
-	reader := bufio.NewReader(conn) //reader = *bufio.Reader
-	w := RESPWriter{writer: bufio.NewWriter(conn)}
-	for {
-		conn.SetReadDeadline(time.Now().Add(idleTimeOut))
 
-		data, err := parser(reader) //func parser(r *bufio.Reader) struct, err
-		if err != nil {
-			//do something for err
-		}
-		result := engine(&data)       //executes command
-		err = Writer(&w, result) //write response to client
-		if err != nil {
-			// dp spmething for err
-		}
-		err = w.Flush()
-		if err != nil {
-			//do something
-		}
-	}
-}
