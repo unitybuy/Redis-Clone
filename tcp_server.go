@@ -39,7 +39,7 @@ func handleConnection(conn net.Conn, clients <-chan struct{}) {
 		conn.Close()
 		<-clients
 	}()
-
+	
 	reader := bufio.NewReader(conn) //reader = *bufio.Reader
 	w := RESPWriter{writer: bufio.NewWriter(conn)}
 	for {

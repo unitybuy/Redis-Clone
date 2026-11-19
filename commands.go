@@ -4,7 +4,7 @@ import ("errors"
 "strings")
 
 type Command struct {
-	Handler func(args []Data) Data
+	Handler func(e *Engine, args []Data) Data
 	Arity int
 }
 var commands =  map[string]Command{
@@ -28,6 +28,10 @@ var commands =  map[string]Command{
 			Handler: HandleInfo,
 			Arity: -1,
 		},
+		"SET": {
+			Handler: HandleSet,
+			Arity: -5,
+		},
 	}
 
 func Dispatcher(request *Data) (Data ,error){
@@ -37,7 +41,8 @@ func Dispatcher(request *Data) (Data ,error){
 		if err != nil {
 			return Data{},err
 		}
-		Response := handler.Handler(Args)
+		e := NewEngine()
+		Response := handler.Handler(e, Args)
 		return Response, nil
 	}
 	return Data{}, errors.New("")

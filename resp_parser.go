@@ -11,13 +11,13 @@ import (
 type ValueKind byte
 
 const (
-    KindSimpleString ValueKind = '+'
-    KindError        ValueKind = '-'
-    KindInteger      ValueKind = ':'
-    KindBulkString   ValueKind = '$'
-    KindArray        ValueKind = '*'
-	maxBulkLength int64 = 536870912
-	maxLineLength int64 = 64 * 1024
+	KindSimpleString ValueKind = '+'
+	KindError        ValueKind = '-'
+	KindInteger      ValueKind = ':'
+	KindBulkString   ValueKind = '$'
+	KindArray        ValueKind = '*'
+	maxBulkLength    int64     = 536870912
+	maxLineLength    int64     = 64 * 1024
 )
 
 type Data struct {
@@ -28,8 +28,8 @@ type Data struct {
 	Arr       []Data
 	BulkStr   []byte
 	isNull    bool
+	Close     bool
 }
-
 
 func parser(r *bufio.Reader) (Data, error) {
 	data := Data{}
@@ -39,10 +39,10 @@ func parser(r *bufio.Reader) (Data, error) {
 	}
 	data.Kind = ValueKind(Kind)
 	switch data.Kind {
-	
+
 	case KindSimpleString:
 		data.SimpleStr, err = parseSimpleString(r)
-	
+
 	case KindError:
 		data.Err, err = parseErr(r)
 
@@ -60,17 +60,17 @@ func parser(r *bufio.Reader) (Data, error) {
 		if parseErr != nil {
 			return Data{}, err
 		}
-	
+
 	default:
 		return Data{}, errors.New("Unknown RESP type")
-	
+
 	}
-	
+
 	if err != nil {
 		return Data{}, err
-	
+
 	}
-	
+
 	return data, nil
 
 }
