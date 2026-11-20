@@ -13,6 +13,13 @@ const (
 	maxClientLimit = 10
 )
 
+type Server struct {
+	UpTime           time.Time
+	connectedClients int
+}
+
+var S = Server{UpTime: time.Now(), connectedClients: 0}
+
 func main() {
 	engine := NewEngine()
 	listen, err := net.Listen("tcp", ":8080") //listening socket
@@ -29,9 +36,8 @@ func main() {
 			continue
 		}
 		clients <- struct{}{}
+		S.connectedClients++
 		Client := NewClient(conn, engine)
 		go Client.handleConnection(clients) // goroutine to handle each incoming connection simultaneosly
 	}
 }
-
-

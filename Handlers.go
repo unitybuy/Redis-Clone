@@ -1,8 +1,20 @@
 package main
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
 
 var Select int = 0
+
+type setOptions struct {
+	NX     bool
+	XX     bool
+	Expiry time.Duration
+}
 
 func (c *Client) HandlePing(Args []Data) Data {
 	if len(Args) == 2 {
@@ -15,50 +27,99 @@ func (c *Client) HandlePing(Args []Data) Data {
 	}
 }
 
-func (c *Client) HandleEcho( Args []Data) Data {
+func (c *Client) HandleEcho(Args []Data) Data {
 	return Data{Kind: KindBulkString,
 		BulkStr: Args[1].BulkStr}
 }
 
-func (c *Client) HandleSelect( Args []Data) Data {
+func (c *Client) HandleSelect(Args []Data) Data {
 	if Args[1].Kind != KindInteger {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
-	if Args[1].Number < 16 && Args[1].Number > 0{
-	c.selectedDb = int(Args[1].Number) - 1
-	}else {
+	if Args[1].Number < 16 && Args[1].Number > 0 {
+		c.selectedDb = int(Args[1].Number) - 1
+	} else {
 		return Data{Kind: KindError, Err: errors.New("Err DB index out of range")}
 	}
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
-func (c *Client) HandleQuit( Args []Data) Data {
+func (c *Client) HandleQuit(Args []Data) Data {
 	return Data{Kind: KindSimpleString,
 		SimpleStr: "OK",
 		Close:     true}
 }
 
-func (c *Client)  HandleInfo(Args []Data) Data {
-	return Data{}
+func (c *Client) HandleInfo(_ []Data) Data {
+	BulkStr := fmt.Sprintf("UpTime : %v\nConnectedClients : %v\nNo.Of.Keys : %v\nCommandCount : %v\n", time.Since(S.UpTime), S.connectedClients, c.KeyCount(c.selectedDb), len(commands))
+	return Data{Kind: KindBulkString, BulkStr: []byte(BulkStr)}
 }
 
-func (c *Client)  HandleSet( Args []Data) Data {
-	/*Key := Args[1]
+func (c *Client) HandleSet(Args []Data) Data {
+	Key := Args[1]
 	Value := Args[2]
-	Option := []Data{}
-	if len(Args) > 3{
-		Option = Args[3:]
-	}*/
-	//e.Eset(Key, Value, Option)
-	return Data{}
+	var Option []string
+	if len(Args) > 3 {
+		Option = make([]string, len(Args)-3)
+		for i, value := range Args[3:] {
+			Option[i] = string(value.BulkStr)
+		}
+	}
+	Opts, err := handleOptions(Option)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
+	}
+	ok := c.Eset(c.selectedDb, Key, Value, Opts)
+	if ok < 0 {
+		return Data{Kind: KindBulkString, isNull: true}
+	}
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
+}
+
+func handleOptions(Options []string) (setOptions, error) {
+	Opts := setOptions{}
+	for i := 0; i < len(Options); i++ {
+		switch strings.ToUpper(Options[i]) {
+		case "NX":
+			if Opts.XX {
+				return Opts, fmt.Errorf("Invalid Syntax. Cannot set XX and NX")
+			}
+			Opts.NX = true
+		case "XX":
+			if Opts.NX {
+				return Opts, fmt.Errorf("Invalid Syntax. Cannot set XX and NX")
+			}
+			Opts.XX = true
+		case "EX", "PX":
+			if Opts.Expiry != 0 {
+				return Opts, fmt.Errorf("Invalid Syntax")
+			}
+			Time, err := strconv.Atoi(Options[i])
+			if err != nil || Time <= 0 {
+				return Opts, fmt.Errorf("Invalid Syntax. %v is not a valid duration\n", Time)
+			}
+			if Options[i] == "EX" {
+				Opts.Expiry = time.Duration(Time) * (1000 * time.Millisecond)
+			} else {
+				Opts.Expiry = time.Duration(Time) * time.Millisecond
+			}
+
+			i++
+
+		default:
+			if _, err := strconv.Atoi(Options[i]); err != nil {
+				continue
+			}
+			return Opts, fmt.Errorf("syntax error")
+		}
+	}
+	return Opts, nil
+
 }
 
 func (c *Client) HandleGet(Args []Data) Data {
 	Key := Args[1]
-	Value := Args[2]
-	bulkStr, ok := c.Eget(c.selectedDb, Key, Value)
+	bulkStr, ok := c.Eget(c.selectedDb, Key)
 	return Data{Kind: KindBulkString, BulkStr: bulkStr, isNull: ok}
 
 }
-
-
