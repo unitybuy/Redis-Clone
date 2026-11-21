@@ -69,7 +69,7 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 func (e *Engine) EDel(selectedDb int, Key Data) int {
 	db := e.Databases[selectedDb].Db
 	value, ok := db[string(Key.BulkStr)]
-	if ok &&  value.ExpiresAt.IsZero() {
+	if ok && value.ExpiresAt.IsZero() {
 		delete(db, string(Key.BulkStr))
 		return 1
 	}

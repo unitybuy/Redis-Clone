@@ -2,8 +2,8 @@ package main
 
 import (
 	"errors"
-	"strings"
 	"math"
+	"strings"
 )
 
 type Command struct {
@@ -41,15 +41,15 @@ func init() {
 		},
 		"DEL": {
 			Handler: (*Client).HandleDel,
-			Arity: math.MinInt,
+			Arity:   math.MinInt,
 		},
 		"EXISTS": {
 			Handler: (*Client).HandleExists,
-			Arity: math.MinInt,
+			Arity:   math.MinInt,
 		},
 		"MSET": {
 			Handler: (*Client).HandleMset,
-			Arity: math.MinInt,
+			Arity:   math.MinInt,
 		},
 	}
 }
@@ -77,17 +77,17 @@ func validateCommand(Args []Data) (Command, error) {
 			return Command{}, errors.New("Command Does not Exist")
 		}
 		if !validateArity(handler.Arity, actual) {
-				return Command{}, errors.New("Invalid number of Arguments")
-			}
+			return Command{}, errors.New("Invalid number of Arguments")
+		}
 		if strings.ToUpper(string(command.BulkStr)) != "MSET" {
-				return handler, nil
-			}
-		err := validateArgCount(actual -1)
+			return handler, nil
+		}
+		err := validateArgCount(actual - 1)
 		if err != nil {
 			return Command{}, err
 		}
-		return handler, nil	
-		
+		return handler, nil
+
 	default:
 		return Command{}, errors.New("Invalid Command")
 	}
@@ -101,8 +101,8 @@ func validateArity(expected int, actual int) bool {
 	}
 }
 
-func validateArgCount(length int) (error) {
-	if length % 2 == 0{
+func validateArgCount(length int) error {
+	if length%2 == 0 {
 		return nil
 	}
 	return errors.New("Invalid Argument Count")

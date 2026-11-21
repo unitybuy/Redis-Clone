@@ -124,23 +124,23 @@ func (c *Client) HandleGet(Args []Data) Data {
 
 }
 
-func(c *Client) HandleDel(Args []Data) Data {
+func (c *Client) HandleDel(Args []Data) Data {
 	count := 0
-	for i:= range Args[1:] {
+	for i := range Args[1:] {
 		count += c.EDel(c.selectedDb, Args[i])
 	}
-	return Data {Kind: KindInteger, Number: int64(count)}
+	return Data{Kind: KindInteger, Number: int64(count)}
 }
 
-func(c *Client) HandleExists(Args []Data) Data {
+func (c *Client) HandleExists(Args []Data) Data {
 	count := 0
-	for i:= range Args[1:] {
+	for i := range Args[1:] {
 		count += c.EExists(c.selectedDb, string(Args[i].BulkStr))
 	}
-	return Data {Kind: KindInteger, Number: int64(count)}
+	return Data{Kind: KindInteger, Number: int64(count)}
 }
 
-func(c *Client) HandleMset(Args []Data) Data {
+func (c *Client) HandleMset(Args []Data) Data {
 	i := 1
 	j := 2
 	for {
@@ -154,11 +154,11 @@ func(c *Client) HandleMset(Args []Data) Data {
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
-func(c *Client) HandleMget(Args []Data) Data {
+func (c *Client) HandleMget(Args []Data) Data {
 	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(Args)-1)}
 	for i := range Args[1:] {
 		Value, ok := c.Eget(c.selectedDb, string(Args[i].BulkStr))
-		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr:Value.BulkStr, isNull: ok})
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: Value.BulkStr, isNull: ok})
 	}
 	return ArrData
 }
