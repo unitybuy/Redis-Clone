@@ -56,7 +56,7 @@ func (c *Client) HandleInfo(_ []Data) Data {
 }
 
 func (c *Client) HandleSet(Args []Data) Data {
-	Key := Args[1]
+	Key := string(Args[1].BulkStr)
 	Value := Args[2]
 	var Option []string
 	if len(Args) > 3 {
@@ -118,8 +118,47 @@ func handleOptions(Options []string) (setOptions, error) {
 }
 
 func (c *Client) HandleGet(Args []Data) Data {
-	Key := Args[1]
-	bulkStr, ok := c.Eget(c.selectedDb, Key)
-	return Data{Kind: KindBulkString, BulkStr: bulkStr, isNull: ok}
+	Key := string(Args[1].BulkStr)
+	Value, ok := c.Eget(c.selectedDb, Key)
+	return Data{Kind: KindBulkString, BulkStr: Value.BulkStr, isNull: ok}
 
+}
+
+func(c *Client) HandleDel(Args []Data) Data {
+	count := 0
+	for i:= range Args[1:] {
+		count += c.EDel(c.selectedDb, Args[i])
+	}
+	return Data {Kind: KindInteger, Number: int64(count)}
+}
+
+func(c *Client) HandleExists(Args []Data) Data {
+	count := 0
+	for i:= range Args[1:] {
+		count += c.EExists(c.selectedDb, string(Args[i].BulkStr))
+	}
+	return Data {Kind: KindInteger, Number: int64(count)}
+}
+
+func(c *Client) HandleMset(Args []Data) Data {
+	i := 1
+	j := 2
+	for {
+		if j >= len(Args)-1 {
+			break
+		}
+		_ = c.Eset(c.selectedDb, string(Args[i].BulkStr), Args[j], setOptions{})
+		i += 2
+		j += 2
+	}
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
+}
+
+func(c *Client) HandleMget(Args []Data) Data {
+	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(Args)-1)}
+	for i := range Args[1:] {
+		Value, ok := c.Eget(c.selectedDb, string(Args[i].BulkStr))
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr:Value.BulkStr, isNull: ok})
+	}
+	return ArrData
 }

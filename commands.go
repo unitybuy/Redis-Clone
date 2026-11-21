@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strings"
+	"math"
 )
 
 type Command struct {
@@ -38,6 +39,18 @@ func init() {
 			Handler: (*Client).HandleSet,
 			Arity:   -5,
 		},
+		"DEL": {
+			Handler: (*Client).HandleDel,
+			Arity: math.MinInt,
+		},
+		"EXISTS": {
+			Handler: (*Client).HandleExists,
+			Arity: math.MinInt,
+		},
+		"MSET": {
+			Handler: (*Client).HandleMset,
+			Arity: math.MinInt,
+		},
 	}
 }
 
@@ -59,14 +72,22 @@ func validateCommand(Args []Data) (Command, error) {
 	actual := len(Args)
 	switch command.Kind {
 	case KindBulkString:
-		handler, ok := commands[strings.ToLower(string(command.BulkStr))]
-		if ok == true {
-			if !validateArity(handler.Arity, actual) {
+		handler, ok := commands[strings.ToUpper(string(command.BulkStr))]
+		if !ok {
+			return Command{}, errors.New("Command Does not Exist")
+		}
+		if !validateArity(handler.Arity, actual) {
 				return Command{}, errors.New("Invalid number of Arguments")
 			}
-			return handler, nil
+		if strings.ToUpper(string(command.BulkStr)) != "MSET" {
+				return handler, nil
+			}
+		err := validateArgCount(actual -1)
+		if err != nil {
+			return Command{}, err
 		}
-		return Command{}, errors.New("Command Does not Exist")
+		return handler, nil	
+		
 	default:
 		return Command{}, errors.New("Invalid Command")
 	}
@@ -78,4 +99,11 @@ func validateArity(expected int, actual int) bool {
 	} else {
 		return actual <= -expected
 	}
+}
+
+func validateArgCount(length int) (error) {
+	if length % 2 == 0{
+		return nil
+	}
+	return errors.New("Invalid Argument Count")
 }
