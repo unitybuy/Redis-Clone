@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -45,7 +47,7 @@ func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
 
 func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions) int {
 	db := e.Databases[selectedDb].Db
-	value, ok := db[string(Key)]
+	value, ok := db[Key]
 	if ok {
 		if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
 			ok = false
@@ -66,25 +68,71 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 
 }
 
-func (e *Engine) EDel(selectedDb int, Key Data) int {
+func (e *Engine) EDel(selectedDb int, Key string) int {
 	db := e.Databases[selectedDb].Db
-	value, ok := db[string(Key.BulkStr)]
-	if ok && value.ExpiresAt.IsZero() {
-		delete(db, string(Key.BulkStr))
-		return 1
+	if e.EExists(selectedDb, Key) == 0 {
+		return 0
 	}
-	if ok && time.Now().After(value.ExpiresAt) {
-		delete(db, string(Key.BulkStr))
-	}
-	return 0
+	delete(db, Key)
+	return 1
 
 }
 
 func (e *Engine) EExists(selectedDb int, Key string) int {
 	db := e.Databases[selectedDb].Db
 	value, ok := db[Key]
-	if ok && (value.ExpiresAt.IsZero() || !time.Now().After(value.ExpiresAt)) {
+	if !ok {
+		return 0
+	}
+	if value.ExpiresAt.IsZero() || !time.Now().After(value.ExpiresAt) {
 		return 1
 	}
+	delete(db, Key)
 	return 0
+}
+
+func atoi(Value string) (int, error) {
+	val, err := strconv.Atoi(Value)
+	if err != nil {
+		return 0, fmt.Errorf("%v is not an integer or out of range", Value)
+	}
+	return val, nil
+}
+
+func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
+		return 1, nil
+	}
+	V, err := atoi(string(db[Key].Value.BulkStr))
+	if err != nil {
+		return 0, err
+	}
+	a, err := atoi(string(add))
+	if err != nil {
+		return 0, err
+	}
+	V += a
+	db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	return V, nil
+
+}
+
+func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
+	}
+	V, err := atoi(string(db[Key].Value.BulkStr))
+	if err != nil {
+		return 0, err
+	}
+	d, err := atoi(string(diff))
+	if err != nil {
+		return 0, err
+	}
+	V -= d
+	db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	return V, nil
 }

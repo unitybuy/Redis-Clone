@@ -127,7 +127,7 @@ func (c *Client) HandleGet(Args []Data) Data {
 func (c *Client) HandleDel(Args []Data) Data {
 	count := 0
 	for i := range Args[1:] {
-		count += c.EDel(c.selectedDb, Args[i])
+		count += c.EDel(c.selectedDb, string(Args[i].BulkStr))
 	}
 	return Data{Kind: KindInteger, Number: int64(count)}
 }
@@ -161,4 +161,31 @@ func (c *Client) HandleMget(Args []Data) Data {
 		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: Value.BulkStr, isNull: ok})
 	}
 	return ArrData
+}
+
+func (c *Client) HandleIncr(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	add := []byte("1")
+	if len(Args) > 2 {
+		add = Args[2].BulkStr
+	}
+	val, err := c.EIncr(c.selectedDb, Key, add)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
+	}
+	return Data{Kind: KindInteger, Number: int64(val)}
+}
+
+func (c *Client) HandleDecr(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	diff := []byte("1")
+	var err error
+	if len(Args) > 2 {
+		diff = Args[2].BulkStr
+	}
+	val, err := c.EDecr(c.selectedDb, Key, diff)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
+	}
+	return Data{Kind: KindInteger, Number: int64(val)}
 }

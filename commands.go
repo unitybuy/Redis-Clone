@@ -51,6 +51,22 @@ func init() {
 			Handler: (*Client).HandleMset,
 			Arity:   math.MinInt,
 		},
+		"INCR": {
+			Handler: (*Client).HandleIncr,
+			Arity:   2,
+		},
+		"DECR": {
+			Handler: (*Client).HandleDecr,
+			Arity:   2,
+		},
+		"INCRBY": {
+			Handler: (*Client).HandleIncr,
+			Arity:   3,
+		},
+		"DECRBY": {
+			Handler: (*Client).HandleDecr,
+			Arity:   3,
+		},
 	}
 }
 
