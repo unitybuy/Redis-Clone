@@ -7,7 +7,7 @@ import (
 )
 
 type Entry struct {
-	Type  string
+	Type      string
 	Value     Data
 	ExpiresAt time.Time
 }
@@ -150,7 +150,7 @@ func (e *Engine) ERename(selectedDb int, Key string, NewKey string) {
 	db := e.Databases[selectedDb].Db
 	db[NewKey] = db[Key]
 	delete(db, Key)
-	return 
+	return
 }
 
 func (e *Engine) EDbSize(selectedDb int) int {
@@ -158,7 +158,7 @@ func (e *Engine) EDbSize(selectedDb int) int {
 	count := 0
 	for i := range db {
 		if e.EExists(selectedDb, i) == 1 {
-			count ++
+			count++
 		}
 	}
 	return count
@@ -180,7 +180,7 @@ func (e *Engine) ESetExpiry(selectedDb int, Key string, seconds int) int {
 	return 1
 }
 
-func (e *Engine) ETtl(selectedDb int, Key string) int64{
+func (e *Engine) ETtl(selectedDb int, Key string) int64 {
 	db := e.Databases[selectedDb].Db
 	if e.EExists(selectedDb, Key) == 0 {
 		return -2
@@ -191,7 +191,7 @@ func (e *Engine) ETtl(selectedDb int, Key string) int64{
 	return int64(db[Key].ExpiresAt.Sub(time.Now()).Seconds())
 }
 
-func (e *Engine) EPttl(selectedDb int, Key string) int64{
+func (e *Engine) EPttl(selectedDb int, Key string) int64 {
 	db := e.Databases[selectedDb].Db
 	if e.EExists(selectedDb, Key) == 0 {
 		return -2
@@ -213,4 +213,3 @@ func (e *Engine) EPersist(selectedDb int, Key string) int {
 	db[Key].ExpiresAt = time.Time{}
 	return 1
 }
-

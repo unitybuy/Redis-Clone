@@ -220,22 +220,22 @@ func (c *Client) HandleRenameNx(Args []Data) Data {
 
 func (c *Client) HandleDbSize(Args []Data) Data {
 	count := c.EDbSize(c.selectedDb)
-	return Data {Kind: KindInteger, Number: int64(count)}
+	return Data{Kind: KindInteger, Number: int64(count)}
 }
 
-func (c *Client) HandleFlushDb (Args []Data) Data {
+func (c *Client) HandleFlushDb(Args []Data) Data {
 	c.EFlushDb(c.selectedDb)
-	return Data {Kind: KindSimpleString, SimpleStr: "OK"}
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
-func (c *Client) HandleFlushAll (Args []Data) Data {
-	for i:= 0; i<16; i++ {
+func (c *Client) HandleFlushAll(Args []Data) Data {
+	for i := 0; i < 16; i++ {
 		c.EFlushDb(i)
 	}
-	return Data {Kind: KindSimpleString, SimpleStr: "OK"}
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
-func (c *Client) HandleExpire (Args []Data) Data {
+func (c *Client) HandleExpire(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	Expiry, err := strconv.Atoi(string(Args[2].BulkStr))
 	if err != nil {
