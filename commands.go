@@ -67,6 +67,22 @@ func init() {
 			Handler: (*Client).HandleDecr,
 			Arity:   3,
 		},
+		"TYPE": {
+			Handler: (*Client).HandleType,
+			Arity:   2,
+		},
+		"RENAME": {
+			Handler: (*Client).HandleRename,
+			Arity:   3,
+		},
+		"RENAMENX": {
+			Handler: (*Client).HandleRenameNx,
+			Arity:   3,
+		},
+		"DBSIZE": {
+			Handler: (*Client).HandleDbSize,
+			Arity:   1,
+		},
 	}
 }
 

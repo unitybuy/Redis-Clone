@@ -7,6 +7,7 @@ import (
 )
 
 type Entry struct {
+	Type  string
 	Value     Data
 	ExpiresAt time.Time
 }
@@ -60,10 +61,10 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 		return -1
 	}
 	if Options.Expiry > 0 {
-		db[string(Key)] = &Entry{Value: Value, ExpiresAt: time.Now().Add(Options.Expiry)}
+		db[string(Key)] = &Entry{Type: "string", Value: Value, ExpiresAt: time.Now().Add(Options.Expiry)}
 		return 0
 	}
-	db[string(Key)] = &Entry{Value: Value}
+	db[string(Key)] = &Entry{Type: "string", Value: Value}
 	return 0
 
 }
@@ -102,7 +103,7 @@ func atoi(Value string) (int, error) {
 func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 	db := e.Databases[selectedDb].Db
 	if e.EExists(selectedDb, Key) == 0 {
-		db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
+		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
 		return 1, nil
 	}
 	V, err := atoi(string(db[Key].Value.BulkStr))
@@ -114,7 +115,7 @@ func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 		return 0, err
 	}
 	V += a
-	db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
 	return V, nil
 
 }
@@ -122,7 +123,7 @@ func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 	db := e.Databases[selectedDb].Db
 	if e.EExists(selectedDb, Key) == 0 {
-		db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
+		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
 	}
 	V, err := atoi(string(db[Key].Value.BulkStr))
 	if err != nil {
@@ -133,6 +134,39 @@ func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 		return 0, err
 	}
 	V -= d
-	db[Key] = &Entry{Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
 	return V, nil
+}
+
+func (e *Engine) EType(selectedDb int, Key string) string {
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		return "none"
+	}
+	return db[Key].Type
+}
+
+func (e *Engine) ERename(selectedDb int, Key string, NewKey string) {
+	db := e.Databases[selectedDb].Db
+	db[NewKey] = db[Key]
+	delete(db, Key)
+	return 
+}
+
+func (e *Engine) EDbSize(selectedDb int) int {
+	db := e.Databases[selectedDb].Db
+	count := 0
+	for i := range db {
+		if e.EExists(selectedDb, i) == 1 {
+			count ++
+		}
+	}
+	return count
+}
+func (e *Engine) EFlushDb(selectedDb int) {
+	db := e.Databases[selectedDb].Db
+	for i := range db {
+		delete(db, i)
+	}
+	return
 }

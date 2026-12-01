@@ -189,3 +189,48 @@ func (c *Client) HandleDecr(Args []Data) Data {
 	}
 	return Data{Kind: KindInteger, Number: int64(val)}
 }
+
+func (c *Client) HandleType(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	return Data{Kind: KindBulkString, BulkStr: []byte(c.EType(c.selectedDb, Key))}
+}
+
+func (c *Client) HandleRename(Args []Data) Data {
+	OldKey := string(Args[1].BulkStr)
+	NewKey := string(Args[2].BulkStr)
+	if c.EExists(c.selectedDb, OldKey) == 0 {
+		return Data{Kind: KindError, Err: errors.New("Err no such key")}
+	}
+	c.ERename(c.selectedDb, OldKey, NewKey)
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
+}
+
+func (c *Client) HandleRenameNx(Args []Data) Data {
+	OldKey := string(Args[1].BulkStr)
+	NewKey := string(Args[2].BulkStr)
+	if c.EExists(c.selectedDb, OldKey) == 0 {
+		return Data{Kind: KindError, Err: errors.New("Err no such key")}
+	}
+	if c.EExists(c.selectedDb, NewKey) == 1 {
+		return Data{Kind: KindInteger, Number: 0}
+	}
+	c.ERename(c.selectedDb, OldKey, NewKey)
+	return Data{Kind: KindInteger, Number: 1}
+}
+
+func (c *Client) HandleDbSize(Args []Data) Data {
+	count := c.EDbSize(c.selectedDb)
+	return Data {Kind: KindInteger, Number: int64(count)}
+}
+
+func (c *Client) HandleFlushDb (Args []Data) Data {
+	c.EFlushDb(c.selectedDb)
+	return Data {Kind: KindSimpleString, SimpleStr: "OK"}
+}
+
+func (c *Client) HandleFlushAll (Args []Data) Data {
+	for i:= 0; i<16; i++ {
+		c.EFlushDb(i)
+	}
+	return Data {Kind: KindSimpleString, SimpleStr: "OK"}
+}
