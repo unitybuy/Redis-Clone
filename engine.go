@@ -170,3 +170,47 @@ func (e *Engine) EFlushDb(selectedDb int) {
 	}
 	return
 }
+
+func (e *Engine) ESetExpiry(selectedDb int, Key string, seconds int) int {
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		return 0
+	}
+	db[Key].ExpiresAt = time.Now().Add(time.Duration(seconds) * time.Millisecond)
+	return 1
+}
+
+func (e *Engine) ETtl(selectedDb int, Key string) int64{
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		return -2
+	}
+	if db[Key].ExpiresAt.IsZero() {
+		return -1
+	}
+	return int64(db[Key].ExpiresAt.Sub(time.Now()).Seconds())
+}
+
+func (e *Engine) EPttl(selectedDb int, Key string) int64{
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		return -2
+	}
+	if db[Key].ExpiresAt.IsZero() {
+		return -1
+	}
+	return int64(db[Key].ExpiresAt.Sub(time.Now()).Milliseconds())
+}
+
+func (e *Engine) EPersist(selectedDb int, Key string) int {
+	db := e.Databases[selectedDb].Db
+	if e.EExists(selectedDb, Key) == 0 {
+		return 0
+	}
+	if db[Key].ExpiresAt.IsZero() {
+		return 0
+	}
+	db[Key].ExpiresAt = time.Time{}
+	return 1
+}
+

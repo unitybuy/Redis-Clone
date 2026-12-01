@@ -234,3 +234,41 @@ func (c *Client) HandleFlushAll (Args []Data) Data {
 	}
 	return Data {Kind: KindSimpleString, SimpleStr: "OK"}
 }
+
+func (c *Client) HandleExpire (Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Expiry, err := strconv.Atoi(string(Args[2].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
+	}
+	result := c.ESetExpiry(c.selectedDb, Key, Expiry*1000)
+	return Data{Kind: KindInteger, Number: int64(result)}
+}
+
+func (c *Client) HandlePexpire(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Expiry, err := strconv.Atoi(string(Args[2].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
+	}
+	result := c.ESetExpiry(c.selectedDb, Key, Expiry)
+	return Data{Kind: KindInteger, Number: int64(result)}
+}
+
+func (c *Client) HandleTtl(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	time := c.ETtl(c.selectedDb, Key)
+	return Data{Kind: KindInteger, Number: time}
+}
+
+func (c *Client) HandlePttl(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	time := c.EPttl(c.selectedDb, Key)
+	return Data{Kind: KindInteger, Number: time}
+}
+
+func (c *Client) HandlePersist(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	result := c.EPersist(c.selectedDb, Key)
+	return Data{Kind: KindInteger, Number: int64(result)}
+}

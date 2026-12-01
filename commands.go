@@ -83,6 +83,34 @@ func init() {
 			Handler: (*Client).HandleDbSize,
 			Arity:   1,
 		},
+		"EXPIRE": {
+			Handler: (*Client).HandleExpire,
+			Arity:   3,
+		},
+		"PEXPIRE": {
+			Handler: (*Client).HandlePexpire,
+			Arity:   3,
+		},
+		"TTL": {
+			Handler: (*Client).HandleTtl,
+			Arity:   2,
+		},
+		"PTTL": {
+			Handler: (*Client).HandlePttl,
+			Arity:   2,
+		},
+		"PERSIST": {
+			Handler: (*Client).HandlePersist,
+			Arity:   2,
+		},
+		"FLUSHDB": {
+			Handler: (*Client).HandleFlushDb,
+			Arity:   1,
+		},
+		"FLUSHALL": {
+			Handler: (*Client).HandleFlushAll,
+			Arity:   1,
+		},
 	}
 }
 
