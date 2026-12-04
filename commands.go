@@ -111,6 +111,14 @@ func init() {
 			Handler: (*Client).HandleFlushAll,
 			Arity:   1,
 		},
+		"LPUSH": {
+			Handler: (*Client).HandleLpush,
+			Arity:   math.MinInt,
+		},
+		"RPUSH": {
+			Handler: (*Client).HandleRpush,
+			Arity:   math.MinInt,
+		},
 	}
 }
 

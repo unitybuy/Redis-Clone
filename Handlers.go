@@ -272,3 +272,27 @@ func (c *Client) HandlePersist(Args []Data) Data {
 	result := c.EPersist(c.selectedDb, Key)
 	return Data{Kind: KindInteger, Number: int64(result)}
 }
+
+func (c *Client) HandleLpush(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Values := Args[2:]
+	var count int
+	for i := range Values {
+		count = c.ELpush(c.selectedDb, Key, Values[i])
+	}
+	if count < 0 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+}
+
+func (c *Client) HandleRpush(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Values := Args[2:]
+	var count int
+	count = c.ERpush(c.selectedDb, Key, Values)
+	if count < 1 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+}

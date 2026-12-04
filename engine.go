@@ -213,3 +213,27 @@ func (e *Engine) EPersist(selectedDb int, Key string) int {
 	db[Key].ExpiresAt = time.Time{}
 	return 1
 }
+
+func (e *Engine) ELpush(selectedDb int, Key string, Values Data) int {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
+	}
+	if db[Key].Type != "list" {
+		return -1
+	}
+	db[Key].Value.Arr = append([]Data{Values}, db[Key].Value.Arr...)
+	return len(db[Key].Value.Arr)
+}
+
+func (e *Engine) ERpush(selectedDb int, Key string, Values []Data) int {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
+	}
+	if db[Key].Type != "list" {
+		return -1
+	}
+	db[Key].Value.Arr = append(db[Key].Value.Arr, Values...)
+	return len(db[Key].Value.Arr)
+}
