@@ -9,7 +9,7 @@ import (
 type Entry struct {
 	Type      string
 	Value     Data
-	Hash	  map[string]string
+	Hash      map[string]string
 	ExpiresAt time.Time
 }
 
@@ -291,11 +291,11 @@ func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
 	}
 	return result, true
 }
- 
+
 func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Data, bool) {
 	db := e.Databases[selectedDb].Db
 	result := []Data{}
-	if _,ok := db[Key]; !ok {
+	if _, ok := db[Key]; !ok {
 		return []Data{}, false
 	}
 	if db[Key].Type != "list" {
@@ -362,7 +362,7 @@ func (e *Engine) ELset(selectedDb int, Key string, index int, value Data) (Data,
 		index = length + index
 	}
 	if index < 0 || index >= length {
-		return Data{isNull:true}, true
+		return Data{isNull: true}, true
 	}
 	db[Key].Value.Arr[index] = value
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}, true
@@ -401,7 +401,7 @@ func (e *Engine) EHget(selectedDb int, Key string, field string) (string, bool) 
 
 func (e *Engine) EHdel(selectedDb int, Key string, field string) int {
 	db := e.Databases[selectedDb].Db
-	if _,ok := db[Key]; !ok {
+	if _, ok := db[Key]; !ok {
 		return 0
 	}
 	if db[Key].Type != "hash" {
@@ -433,7 +433,7 @@ func (e *Engine) EHexists(selectedDb int, Key string, field string) int {
 
 func (e *Engine) EHlen(selectedDb int, Key string) int {
 	db := e.Databases[selectedDb].Db
-	if _,ok:=db[Key]; !ok {
+	if _, ok := db[Key]; !ok {
 		return 0
 	}
 	if db[Key].Type != "hash" {
@@ -443,7 +443,7 @@ func (e *Engine) EHlen(selectedDb int, Key string) int {
 }
 func (e *Engine) EHgetall(selectedDb int, Key string) (map[string]string, bool) {
 	db := e.Databases[selectedDb].Db
-	if _,ok:=db[Key]; !ok {
+	if _, ok := db[Key]; !ok {
 		return map[string]string{}, false
 	}
 	if db[Key].Type != "hash" {

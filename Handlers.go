@@ -334,7 +334,7 @@ func (c *Client) HandleLrange(Args []Data) Data {
 	Value, ok := c.ELrange(c.selectedDb, Key, Start, End)
 	if !ok {
 		if Value == nil {
-		return Data{Kind: KindArray, Arr:[]Data{}}
+			return Data{Kind: KindArray, Arr: []Data{}}
 		}
 		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
 	}
@@ -345,7 +345,7 @@ func (c *Client) HandleLlen(Args []Data) Data {
 	Value, ok := c.ELlen(c.selectedDb, Key)
 	if !ok {
 		if Value == -1 {
-			return Data {Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 		}
 		return Data{Kind: KindInteger, Number: 0}
 	}
@@ -383,7 +383,7 @@ func (c *Client) HandleLset(Args []Data) Data {
 
 func (c *Client) HandleHset(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	if len(Args) % 2 == 0 {
+	if len(Args)%2 == 0 {
 		return Data{Kind: KindError, Err: errors.New("ERR wrong number of arguments for 'hset' command")}
 	}
 	count := 0
@@ -395,7 +395,7 @@ func (c *Client) HandleHset(Args []Data) Data {
 		count += n
 	}
 	return Data{Kind: KindInteger, Number: int64(count)}
-	}
+}
 
 func (c *Client) HandleHget(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
@@ -405,7 +405,7 @@ func (c *Client) HandleHget(Args []Data) Data {
 		if Value == "" {
 			return Data{Kind: KindBulkString, isNull: true}
 		}
-		return Data{Kind:KindError, Err: errors.New(Value)}
+		return Data{Kind: KindError, Err: errors.New(Value)}
 	}
 	return Data{Kind: KindBulkString, BulkStr: []byte(Value)}
 }
@@ -414,7 +414,7 @@ func (c *Client) HandleHdel(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	count := 0
 	for i := range Args[2:] {
-		n :=c.EHdel(c.selectedDb, Key, string(Args[i].BulkStr))
+		n := c.EHdel(c.selectedDb, Key, string(Args[i].BulkStr))
 		if n == -1 {
 			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 		}

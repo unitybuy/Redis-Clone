@@ -121,7 +121,7 @@ func init() {
 		},
 		"LPOP": {
 			Handler: (*Client).HandleLpop,
-			Arity: -3,
+			Arity:   -3,
 		},
 		"RPOP": {
 			Handler: (*Client).HandleRpop,
@@ -159,21 +159,21 @@ func init() {
 			Handler: (*Client).HandleHexists,
 			Arity:   3,
 		},
-		"HLEN" : {
+		"HLEN": {
 			Handler: (*Client).HandleHlen,
-			Arity: 2,
+			Arity:   2,
 		},
 		"HGETALL": {
 			Handler: (*Client).HandleHgetall,
-			Arity: 2,
+			Arity:   2,
 		},
 		"HKEYS": {
 			Handler: (*Client).HandleHkeys,
-			Arity: 2,
+			Arity:   2,
 		},
 		"HVALS": {
 			Handler: (*Client).HandleHvals,
-			Arity: 2,
+			Arity:   2,
 		},
 	}
 }
