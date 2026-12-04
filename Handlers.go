@@ -296,3 +296,197 @@ func (c *Client) HandleRpush(Args []Data) Data {
 	}
 	return Data{Kind: KindInteger, Number: int64(count)}
 }
+func (c *Client) HandleLpop(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	var count int
+	if len(Args) > 2 {
+		count = int(Args[2].Number)
+	}
+	if count < 0 {
+		return Data{Kind: KindError, Err: errors.New("Err value is out of range, must be positive")}
+	}
+	Value, ok := c.ELpop(c.selectedDb, Key, count)
+	if !ok {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
+	}
+	return Data{Kind: KindArray, Arr: Value}
+}
+
+func (c *Client) HandleRpop(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	var count int
+	if len(Args) > 2 {
+		count = int(Args[2].Number)
+	}
+	if count < 0 {
+		return Data{Kind: KindError, Err: errors.New("Err value is out of range, must be positive")}
+	}
+	Value, ok := c.ERpop(c.selectedDb, Key, count)
+	if !ok {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
+	}
+	return Data{Kind: KindArray, Arr: Value}
+}
+func (c *Client) HandleLrange(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Start := int(Args[2].Number)
+	End := int(Args[3].Number)
+	Value, ok := c.ELrange(c.selectedDb, Key, Start, End)
+	if !ok {
+		if Value == nil {
+		return Data{Kind: KindArray, Arr:[]Data{}}
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
+	}
+	return Data{Kind: KindArray, Arr: Value}
+}
+func (c *Client) HandleLlen(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Value, ok := c.ELlen(c.selectedDb, Key)
+	if !ok {
+		if Value == -1 {
+			return Data {Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+		}
+		return Data{Kind: KindInteger, Number: 0}
+	}
+	return Data{Kind: KindInteger, Number: int64(Value)}
+}
+
+func (c *Client) HandleLindex(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Index := int(Args[2].Number)
+	Value, ok := c.ELindex(c.selectedDb, Key, Index)
+	if !ok {
+		if Value.isNull {
+			return Value
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR index out of range")}
+	}
+	return Value
+}
+func (c *Client) HandleLset(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Index := int(Args[2].Number)
+	Value := Args[3]
+	Result, ok := c.ELset(c.selectedDb, Key, Index, Value)
+	if !ok {
+		if Result.isNull {
+			return Data{Kind: KindError, Err: errors.New("Err no such key")}
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR index out of range")}
+	}
+	if Result.isNull {
+		return Data{Kind: KindError, Err: errors.New("Err index out of range")}
+	}
+	return Result
+}
+
+func (c *Client) HandleHset(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	if len(Args) % 2 == 0 {
+		return Data{Kind: KindError, Err: errors.New("ERR wrong number of arguments for 'hset' command")}
+	}
+	count := 0
+	for i := 2; i < len(Args); i += 2 {
+		n := c.EHset(c.selectedDb, Key, string(Args[i].BulkStr), string(Args[i+1].BulkStr))
+		if n == -1 {
+			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+		}
+		count += n
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+	}
+
+func (c *Client) HandleHget(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Field := string(Args[2].BulkStr)
+	Value, ok := c.EHget(c.selectedDb, Key, Field)
+	if !ok {
+		if Value == "" {
+			return Data{Kind: KindBulkString, isNull: true}
+		}
+		return Data{Kind:KindError, Err: errors.New(Value)}
+	}
+	return Data{Kind: KindBulkString, BulkStr: []byte(Value)}
+}
+
+func (c *Client) HandleHdel(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	count := 0
+	for i := range Args[2:] {
+		n :=c.EHdel(c.selectedDb, Key, string(Args[i].BulkStr))
+		if n == -1 {
+			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+		}
+		count += n
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+}
+
+func (c *Client) HandleHexists(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	Field := string(Args[2].BulkStr)
+	count := c.EHexists(c.selectedDb, Key, Field)
+	if count == -1 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+}
+
+func (c *Client) HandleHlen(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	count := c.EHlen(c.selectedDb, Key)
+	if count == -1 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	return Data{Kind: KindInteger, Number: int64(count)}
+}
+
+func (c *Client) HandleHgetall(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	hash, ok := c.EHgetall(c.selectedDb, Key)
+	if !ok {
+		if hash != nil {
+			return Data{Kind: KindArray, Arr: []Data{}}
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(hash)*2)}
+	for field, value := range hash {
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: []byte(field)})
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: []byte(value)})
+	}
+	return ArrData
+}
+
+func (c *Client) HandleHkeys(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	hash, ok := c.EHgetall(c.selectedDb, Key)
+	if !ok {
+		if hash != nil {
+			return Data{Kind: KindArray, Arr: []Data{}}
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(hash))}
+	for field := range hash {
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: []byte(field)})
+	}
+	return ArrData
+}
+
+func (c *Client) HandleHvals(Args []Data) Data {
+	Key := string(Args[1].BulkStr)
+	hash, ok := c.EHgetall(c.selectedDb, Key)
+	if !ok {
+		if hash != nil {
+			return Data{Kind: KindArray, Arr: []Data{}}
+		}
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(hash))}
+	for _, value := range hash {
+		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: []byte(value)})
+	}
+	return ArrData
+}

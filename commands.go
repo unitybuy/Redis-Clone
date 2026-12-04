@@ -119,6 +119,62 @@ func init() {
 			Handler: (*Client).HandleRpush,
 			Arity:   math.MinInt,
 		},
+		"LPOP": {
+			Handler: (*Client).HandleLpop,
+			Arity: -3,
+		},
+		"RPOP": {
+			Handler: (*Client).HandleRpop,
+			Arity:   -3,
+		},
+		"LRANGE": {
+			Handler: (*Client).HandleLrange,
+			Arity:   4,
+		},
+		"LINDEX": {
+			Handler: (*Client).HandleLindex,
+			Arity:   3,
+		},
+		"LLEN": {
+			Handler: (*Client).HandleLlen,
+			Arity:   2,
+		},
+		"LSET": {
+			Handler: (*Client).HandleLset,
+			Arity:   4,
+		},
+		"HSET": {
+			Handler: (*Client).HandleHset,
+			Arity:   math.MinInt,
+		},
+		"HGET": {
+			Handler: (*Client).HandleHget,
+			Arity:   3,
+		},
+		"HDEL": {
+			Handler: (*Client).HandleHdel,
+			Arity:   math.MinInt,
+		},
+		"HEXISTS": {
+			Handler: (*Client).HandleHexists,
+			Arity:   3,
+		},
+		"HLEN" : {
+			Handler: (*Client).HandleHlen,
+			Arity: 2,
+		},
+		"HGETALL": {
+			Handler: (*Client).HandleHgetall,
+			Arity: 2,
+		},
+		"HKEYS": {
+			Handler: (*Client).HandleHkeys,
+			Arity: 2,
+		},
+		"HVALS": {
+			Handler: (*Client).HandleHvals,
+			Arity: 2,
+		},
 	}
 }
 

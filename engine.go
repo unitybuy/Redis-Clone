@@ -9,6 +9,7 @@ import (
 type Entry struct {
 	Type      string
 	Value     Data
+	Hash	  map[string]string
 	ExpiresAt time.Time
 }
 
@@ -38,6 +39,9 @@ func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
 	if !ok {
 		return Data{}, ok
 	}
+	if value.Type != "string" {
+		return Data{}, false
+	}
 	// Need Mutex implementation
 	if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
 		delete(db, Key)
@@ -51,6 +55,7 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 	value, ok := db[Key]
 	if ok {
 		if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
+			delete(db, Key)
 			ok = false
 		}
 	}
@@ -106,6 +111,9 @@ func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
 		return 1, nil
 	}
+	if db[Key].Type != "string" {
+		return 0, fmt.Errorf("ERR value is not an integer or out of range")
+	}
 	V, err := atoi(string(db[Key].Value.BulkStr))
 	if err != nil {
 		return 0, err
@@ -124,6 +132,9 @@ func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 	db := e.Databases[selectedDb].Db
 	if e.EExists(selectedDb, Key) == 0 {
 		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
+	}
+	if db[Key].Type != "string" {
+		return 0, fmt.Errorf("ERR value is not an integer or out of range")
 	}
 	V, err := atoi(string(db[Key].Value.BulkStr))
 	if err != nil {
@@ -236,4 +247,207 @@ func (e *Engine) ERpush(selectedDb int, Key string, Values []Data) int {
 	}
 	db[Key].Value.Arr = append(db[Key].Value.Arr, Values...)
 	return len(db[Key].Value.Arr)
+}
+
+func (e *Engine) ELpop(selectedDb int, Key string, count int) ([]Data, bool) {
+	db := e.Databases[selectedDb].Db
+	result := []Data{}
+	if _, ok := db[Key]; !ok {
+		return nil, false
+	}
+	if db[Key].Type != "list" {
+		return nil, false
+	}
+	if count > len(db[Key].Value.Arr) {
+		result = db[Key].Value.Arr
+		delete(db, Key)
+		return result, true
+	}
+	result = db[Key].Value.Arr[:count]
+	db[Key].Value.Arr = db[Key].Value.Arr[count:]
+	if len(db[Key].Value.Arr) == 0 {
+		delete(db, Key)
+	}
+	return result, true
+}
+func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
+	db := e.Databases[selectedDb].Db
+	result := []Data{}
+	if _, ok := db[Key]; !ok {
+		return nil, false
+	}
+	if db[Key].Type != "list" {
+		return nil, false
+	}
+	if count > len(db[Key].Value.Arr) {
+		result = db[Key].Value.Arr
+		delete(db, Key)
+		return result, true
+	}
+	result = db[Key].Value.Arr[len(db[Key].Value.Arr)-count:]
+	db[Key].Value.Arr = db[Key].Value.Arr[:len(db[Key].Value.Arr)-count]
+	if len(db[Key].Value.Arr) == 0 {
+		delete(db, Key)
+	}
+	return result, true
+}
+ 
+func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Data, bool) {
+	db := e.Databases[selectedDb].Db
+	result := []Data{}
+	if _,ok := db[Key]; !ok {
+		return []Data{}, false
+	}
+	if db[Key].Type != "list" {
+		return nil, false
+	}
+	length := len(db[Key].Value.Arr)
+	if start < 0 {
+		start = length + start
+	}
+	if stop < 0 {
+		stop = length + stop
+	}
+	if start < 0 {
+		start = 0
+	}
+	if stop >= length {
+		stop = length - 1
+	}
+	if start > stop || start >= length {
+		return []Data{}, true
+	}
+	result = db[Key].Value.Arr[start : stop+1]
+	return result, true
+}
+
+func (e *Engine) ELlen(selectedDb int, Key string) (int, bool) {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		return 0, false
+	}
+	if db[Key].Type != "list" {
+		return -1, false
+	}
+	return len(db[Key].Value.Arr), true
+}
+
+func (e *Engine) ELindex(selectedDb int, Key string, index int) (Data, bool) {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		return Data{Kind: KindBulkString, isNull: true}, false
+	}
+	if db[Key].Type != "list" {
+		return Data{}, false
+	}
+	length := len(db[Key].Value.Arr)
+	if index < 0 {
+		index = length + index
+	}
+	if index < 0 || index >= length {
+		return Data{Kind: KindBulkString, isNull: true}, false
+	}
+	return db[Key].Value.Arr[index], true
+}
+func (e *Engine) ELset(selectedDb int, Key string, index int, value Data) (Data, bool) {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		return Data{Kind: KindBulkString, isNull: true}, false
+	}
+	if db[Key].Type != "list" {
+		return Data{isNull: false}, false
+	}
+	length := len(db[Key].Value.Arr)
+	if index < 0 {
+		index = length + index
+	}
+	if index < 0 || index >= length {
+		return Data{isNull:true}, true
+	}
+	db[Key].Value.Arr[index] = value
+	return Data{Kind: KindSimpleString, SimpleStr: "OK"}, true
+}
+
+func (e *Engine) EHset(selectedDb int, Key string, field string, value string) int {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		db[Key] = &Entry{Type: "hash", Hash: make(map[string]string)}
+	}
+	if db[Key].Type != "hash" {
+		return -1
+	}
+	if _, ok := db[Key].Hash[field]; !ok {
+		db[Key].Hash[field] = value
+		return 1
+	}
+	db[Key].Hash[field] = value
+	return 0
+}
+
+func (e *Engine) EHget(selectedDb int, Key string, field string) (string, bool) {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		return "", false
+	}
+	if db[Key].Type != "hash" {
+		return "Err WRONGTYPE  Operation against a key holding the wrong kind of value", false
+	}
+	value, ok := db[Key].Hash[field]
+	if !ok {
+		return "", false
+	}
+	return value, true
+}
+
+func (e *Engine) EHdel(selectedDb int, Key string, field string) int {
+	db := e.Databases[selectedDb].Db
+	if _,ok := db[Key]; !ok {
+		return 0
+	}
+	if db[Key].Type != "hash" {
+		return -1
+	}
+	if _, ok := db[Key].Hash[field]; !ok {
+		return 0
+	}
+	delete(db[Key].Hash, field)
+	if len(db[Key].Hash) == 0 {
+		delete(db, Key)
+	}
+	return 1
+}
+
+func (e *Engine) EHexists(selectedDb int, Key string, field string) int {
+	db := e.Databases[selectedDb].Db
+	if _, ok := db[Key]; !ok {
+		return 0
+	}
+	if db[Key].Type != "hash" {
+		return -1
+	}
+	if _, ok := db[Key].Hash[field]; !ok {
+		return 0
+	}
+	return 1
+}
+
+func (e *Engine) EHlen(selectedDb int, Key string) int {
+	db := e.Databases[selectedDb].Db
+	if _,ok:=db[Key]; !ok {
+		return 0
+	}
+	if db[Key].Type != "hash" {
+		return -1
+	}
+	return len(db[Key].Hash)
+}
+func (e *Engine) EHgetall(selectedDb int, Key string) (map[string]string, bool) {
+	db := e.Databases[selectedDb].Db
+	if _,ok:=db[Key]; !ok {
+		return map[string]string{}, false
+	}
+	if db[Key].Type != "hash" {
+		return nil, false
+	}
+	return db[Key].Hash, true
 }
