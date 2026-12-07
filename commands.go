@@ -19,11 +19,11 @@ func init() {
 			Handler: (*Client).HandlePing,
 			Arity:   -2,
 		},
-		"ECHO": Command{
+		"ECHO": {
 			Handler: (*Client).HandleEcho,
 			Arity:   2,
 		},
-		"QUIT": Command{
+		"QUIT": {
 			Handler: (*Client).HandleQuit,
 			Arity:   1,
 		},

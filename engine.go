@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"sync"
 )
 
 type Entry struct {
+	mu sync.RWMutex
 	Type      string
 	Value     Data
 	Hash      map[string]string
@@ -14,6 +16,7 @@ type Entry struct {
 }
 
 type Database struct {
+	mu sync.RWMutex
 	Db map[string]*Entry
 }
 
@@ -33,29 +36,46 @@ func (e *Engine) KeyCount(selectedDb int) int {
 	return len(e.Databases[selectedDb].Db)
 }
 
+func cloneData(d Data) Data {
+    cloned := d
+    cloned.BulkStr = append([]byte(nil), d.BulkStr...)
+    if d.Arr != nil {
+        cloned.Arr = make([]Data, len(d.Arr))
+        for i, item := range d.Arr {
+            cloned.Arr[i] = cloneData(item)
+        }
+    }
+    return cloned
+}
+
 func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
-	db := e.Databases[selectedDb].Db
-	value, ok := db[string(Key)]
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	value, ok := db.Db[Key]
 	if !ok {
 		return Data{}, ok
 	}
+	
 	if value.Type != "string" {
 		return Data{}, false
 	}
-	// Need Mutex implementation
 	if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
-		delete(db, Key)
+		delete(db.Db, Key)
 		return Data{}, false
 	}
-	return value.Value, ok
+	clone := cloneData(value.Value)
+	return clone, ok
 }
 
 func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions) int {
-	db := e.Databases[selectedDb].Db
-	value, ok := db[Key]
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	value, ok := db.Db[Key]
 	if ok {
 		if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
-			delete(db, Key)
+			delete(db.Db, Key)
 			ok = false
 		}
 	}
@@ -66,34 +86,38 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 		return -1
 	}
 	if Options.Expiry > 0 {
-		db[string(Key)] = &Entry{Type: "string", Value: Value, ExpiresAt: time.Now().Add(Options.Expiry)}
+		db.Db[Key] = &Entry{Type: "string", Value: Value, ExpiresAt: time.Now().Add(Options.Expiry)}
 		return 0
 	}
-	db[string(Key)] = &Entry{Type: "string", Value: Value}
+	db.Db[Key] = &Entry{Type: "string", Value: Value}
 	return 0
 
 }
 
 func (e *Engine) EDel(selectedDb int, Key string) int {
-	db := e.Databases[selectedDb].Db
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
 	if e.EExists(selectedDb, Key) == 0 {
 		return 0
 	}
-	delete(db, Key)
+	delete(db.Db, Key)
 	return 1
 
 }
 
 func (e *Engine) EExists(selectedDb int, Key string) int {
-	db := e.Databases[selectedDb].Db
-	value, ok := db[Key]
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	value, ok := db.Db[Key]
 	if !ok {
 		return 0
 	}
 	if value.ExpiresAt.IsZero() || !time.Now().After(value.ExpiresAt) {
 		return 1
 	}
-	delete(db, Key)
+	delete(db.Db, Key)
 	return 0
 }
 
@@ -106,15 +130,19 @@ func atoi(Value string) (int, error) {
 }
 
 func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
-	db := e.Databases[selectedDb].Db
+	db := e.Databases[selectedDb]
 	if e.EExists(selectedDb, Key) == 0 {
-		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
+		db.mu.Lock()
+		defer db.mu.Unlock()
+		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
 		return 1, nil
 	}
-	if db[Key].Type != "string" {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.Db[Key].Type != "string" {
 		return 0, fmt.Errorf("ERR value is not an integer or out of range")
 	}
-	V, err := atoi(string(db[Key].Value.BulkStr))
+	V, err := atoi(string(db.Db[Key].Value.BulkStr))
 	if err != nil {
 		return 0, err
 	}
@@ -123,20 +151,20 @@ func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 		return 0, err
 	}
 	V += a
-	db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
 	return V, nil
 
 }
 
 func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
-	db := e.Databases[selectedDb].Db
+	db := e.Databases[selectedDb]
 	if e.EExists(selectedDb, Key) == 0 {
-		db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
+		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
 	}
-	if db[Key].Type != "string" {
+	if db.Db[Key].Type != "string" {
 		return 0, fmt.Errorf("ERR value is not an integer or out of range")
 	}
-	V, err := atoi(string(db[Key].Value.BulkStr))
+	V, err := atoi(string(db.Db[Key].Value.BulkStr))
 	if err != nil {
 		return 0, err
 	}
@@ -145,18 +173,18 @@ func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 		return 0, err
 	}
 	V -= d
-	db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
 	return V, nil
 }
 
 func (e *Engine) EType(selectedDb int, Key string) string {
-	db := e.Databases[selectedDb].Db
+	db := e.Databases[selectedDb]
 	if e.EExists(selectedDb, Key) == 0 {
 		return "none"
 	}
-	return db[Key].Type
+	return db.Db[Key].Type
 }
-
+/**************************************************************************************************/
 func (e *Engine) ERename(selectedDb int, Key string, NewKey string) {
 	db := e.Databases[selectedDb].Db
 	db[NewKey] = db[Key]

@@ -45,9 +45,10 @@ func (c *Client) HandleSelect(Args []Data) Data {
 }
 
 func (c *Client) HandleQuit(Args []Data) Data {
+	c.close = true
 	return Data{Kind: KindSimpleString,
 		SimpleStr: "OK",
-		Close:     true}
+		}
 }
 
 func (c *Client) HandleInfo(_ []Data) Data {

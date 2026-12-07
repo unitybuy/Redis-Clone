@@ -28,7 +28,7 @@ type Data struct {
 	Arr       []Data
 	BulkStr   []byte
 	isNull    bool
-	Close     bool
+	
 }
 
 func parser(r *bufio.Reader) (Data, error) {
