@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 	"strconv"
-	"time"
 	"sync"
+	"time"
 )
 
 type Entry struct {
@@ -20,7 +20,7 @@ type Database struct {
 }
 
 type Engine struct {
-	mu sync.RWMutex
+	mu        sync.RWMutex
 	Databases [16]*Database
 }
 
@@ -42,15 +42,15 @@ func (e *Engine) KeyCount(selectedDb int) int {
 }
 
 func cloneData(d Data) Data {
-    cloned := d
-    cloned.BulkStr = append([]byte(nil), d.BulkStr...)
-    if d.Arr != nil {
-        cloned.Arr = make([]Data, len(d.Arr))
-        for i, item := range d.Arr {
-            cloned.Arr[i] = cloneData(item)
-        }
-    }
-    return cloned
+	cloned := d
+	cloned.BulkStr = append([]byte(nil), d.BulkStr...)
+	if d.Arr != nil {
+		cloned.Arr = make([]Data, len(d.Arr))
+		for i, item := range d.Arr {
+			cloned.Arr[i] = cloneData(item)
+		}
+	}
+	return cloned
 }
 
 func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
@@ -64,7 +64,7 @@ func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
 	}
 	value, ok := db.Db[Key]
 	if value.Type != "string" {
-		return Data{Kind : KindError, Err : fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}, true
+		return Data{Kind: KindError, Err: fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}, true
 	}
 	clone := cloneData(value.Value)
 	return clone, ok
@@ -78,15 +78,14 @@ func (e *Engine) EMget(selectedDb int, Keys []string) Data {
 	defer e.mu.RUnlock()
 	arr := make([]Data, len(Keys))
 	for i, key := range Keys {
-		if existsLocked(db, key) == 0 || db.Db[key].Type != "string"{
+		if existsLocked(db, key) == 0 || db.Db[key].Type != "string" {
 			arr[i] = Data{Kind: KindBulkString, isNull: true}
 			continue
 		}
 		arr[i] = cloneData(db.Db[key].Value)
 	}
-	return Data{Kind: KindArray, Arr: arr }
+	return Data{Kind: KindArray, Arr: arr}
 }
-
 
 func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions) int {
 	e.mu.RLock()
@@ -141,25 +140,25 @@ func (e *Engine) EDel(selectedDb int, Keys []string) int64 {
 			continue
 		}
 		delete(db.Db, Key)
-		count +=1
+		count += 1
 	}
 	return count
 
 }
 
 func existsLocked(db *Database, key string) int {
-    value, ok := db.Db[key]
-    if !ok {
-        return 0
-    }
+	value, ok := db.Db[key]
+	if !ok {
+		return 0
+	}
 
-    if !value.ExpiresAt.IsZero() &&
-        time.Now().After(value.ExpiresAt) {
-        delete(db.Db, key)
-        return 0
-    }
+	if !value.ExpiresAt.IsZero() &&
+		time.Now().After(value.ExpiresAt) {
+		delete(db.Db, key)
+		return 0
+	}
 
-    return 1
+	return 1
 }
 
 func (e *Engine) EExists(selectedDb int, Keys []string) int {
@@ -217,7 +216,7 @@ func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 	defer db.mu.Unlock()
 	defer e.mu.RUnlock()
 	if existsLocked(db, Key) == 0 {
-		d,err := atoi (string(diff))
+		d, err := atoi(string(diff))
 		if err != nil {
 			return 0, err
 		}
@@ -252,6 +251,7 @@ func (e *Engine) EType(selectedDb int, Key string) string {
 	}
 	return db.Db[Key].Type
 }
+
 /**************************************************************************************************/
 func (e *Engine) ERename(selectedDb int, Key string, NewKey string) error {
 	e.mu.RLock()
@@ -317,7 +317,7 @@ func (e *Engine) EFlushDb(selectedDb int) {
 func (e *Engine) EFlushAll() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for i := 0; i<16; i++ {
+	for i := 0; i < 16; i++ {
 		e.Databases[i].Db = make(map[string]*Entry)
 	}
 	return
@@ -417,7 +417,7 @@ func (e *Engine) ERpush(selectedDb int, Key string, Values []Data) int {
 	for i := range Values {
 		db.Db[Key].Value.Arr = append(db.Db[Key].Value.Arr, cloneData(Values[i]))
 	}
-	
+
 	return len(db.Db[Key].Value.Arr)
 }
 
@@ -497,7 +497,7 @@ func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Dat
 	if start > stop || start >= length {
 		return []Data{}, true
 	}
-	return result.Arr[start:stop+1], true
+	return result.Arr[start : stop+1], true
 }
 
 func (e *Engine) ELlen(selectedDb int, Key string) (int, bool) {

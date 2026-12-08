@@ -3,10 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"slices"
 )
 
 var Select int = 0
@@ -38,7 +38,7 @@ func (c *Client) HandleSelect(Args []Data) Data {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
 	if Args[1].Number < 16 && Args[1].Number >= 0 {
-		c.selectedDb = int(Args[1].Number) 
+		c.selectedDb = int(Args[1].Number)
 	} else {
 		return Data{Kind: KindError, Err: errors.New("Err DB index out of range")}
 	}
@@ -49,7 +49,7 @@ func (c *Client) HandleQuit(Args []Data) Data {
 	c.close = true
 	return Data{Kind: KindSimpleString,
 		SimpleStr: "OK",
-		}
+	}
 }
 
 func (c *Client) HandleInfo(_ []Data) Data {
@@ -156,7 +156,7 @@ func (c *Client) HandleExists(Args []Data) Data {
 func (c *Client) HandleMset(Args []Data) Data {
 	Keys := make([]string, len(Args[1:])/2)
 	Values := make([]Data, len(Args[1:])/2)
-	for i,j := 1,0; i+1 < len(Args); i,j = i+2, j+1 {
+	for i, j := 1, 0; i+1 < len(Args); i, j = i+2, j+1 {
 		Keys[j] = string(Args[i].BulkStr)
 		Values[j] = cloneData(Args[i])
 	}
@@ -208,7 +208,7 @@ func (c *Client) HandleType(Args []Data) Data {
 func (c *Client) HandleRename(Args []Data) Data {
 	OldKey := string(Args[1].BulkStr)
 	NewKey := string(Args[2].BulkStr)
-	
+
 	err := c.ERename(c.selectedDb, OldKey, NewKey)
 	if err != nil {
 		return Data{Kind: KindError, Err: err}
@@ -294,7 +294,7 @@ func (c *Client) HandleLpush(Args []Data) Data {
 func (c *Client) HandleRpush(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	Values := make([]Data, len(Args)-2)
-	for i:= 2; i< len(Args); i++ {
+	for i := 2; i < len(Args); i++ {
 		Values[i-2] = cloneData(Args[i])
 	}
 	var count int
@@ -315,7 +315,7 @@ func (c *Client) HandleLpop(Args []Data) Data {
 	}
 	Value, ok := c.ELpop(c.selectedDb, Key, count)
 	if !ok {
-		if Value ==nil{
+		if Value == nil {
 			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 		}
 		return Data{Kind: KindArray, isNull: true}
@@ -403,7 +403,7 @@ func (c *Client) HandleHset(Args []Data) Data {
 	count := 0
 	Fields := make([]string, (len(Args)/2)-1)
 	Values := make([]string, (len(Args)/2)-1)
-	for i,j := 2, 0; i < len(Args); i, j = i+2, j+1 {
+	for i, j := 2, 0; i < len(Args); i, j = i+2, j+1 {
 		Fields[j] = string(Args[i].BulkStr)
 		Values[j] = string(Args[i+1].BulkStr)
 	}

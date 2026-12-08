@@ -9,7 +9,7 @@ import (
 type Client struct {
 	Conn       net.Conn
 	selectedDb int
-	close bool
+	close      bool
 	*Engine
 }
 
