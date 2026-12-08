@@ -8,7 +8,6 @@ import (
 )
 
 type Entry struct {
-	mu sync.RWMutex
 	Type      string
 	Value     Data
 	Hash      map[string]string
@@ -16,11 +15,12 @@ type Entry struct {
 }
 
 type Database struct {
-	mu sync.RWMutex
+	mu sync.Mutex
 	Db map[string]*Entry
 }
 
 type Engine struct {
+	mu sync.RWMutex
 	Databases [16]*Database
 }
 
@@ -33,7 +33,12 @@ func NewEngine() *Engine {
 }
 
 func (e *Engine) KeyCount(selectedDb int) int {
-	return len(e.Databases[selectedDb].Db)
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	return len(db.Db)
 }
 
 func cloneData(d Data) Data {
@@ -49,29 +54,46 @@ func cloneData(d Data) Data {
 }
 
 func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		return Data{}, false
+	}
 	value, ok := db.Db[Key]
-	if !ok {
-		return Data{}, ok
-	}
-	
 	if value.Type != "string" {
-		return Data{}, false
-	}
-	if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
-		delete(db.Db, Key)
-		return Data{}, false
+		return Data{Kind : KindError, Err : fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}, true
 	}
 	clone := cloneData(value.Value)
 	return clone, ok
 }
 
-func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions) int {
+func (e *Engine) EMget(selectedDb int, Keys []string) Data {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	arr := make([]Data, len(Keys))
+	for i, key := range Keys {
+		if existsLocked(db, key) == 0 || db.Db[key].Type != "string"{
+			arr[i] = Data{Kind: KindBulkString, isNull: true}
+			continue
+		}
+		arr[i] = cloneData(db.Db[key].Value)
+	}
+	return Data{Kind: KindArray, Arr: arr }
+}
+
+
+func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions) int {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
 	value, ok := db.Db[Key]
 	if ok {
 		if !value.ExpiresAt.IsZero() && time.Now().After(value.ExpiresAt) {
@@ -94,31 +116,63 @@ func (e *Engine) Eset(selectedDb int, Key string, Value Data, Options setOptions
 
 }
 
-func (e *Engine) EDel(selectedDb int, Key string) int {
+func (e *Engine) EMset(selectedDb int, Keys []string, Values []Data) {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	if e.EExists(selectedDb, Key) == 0 {
-		return 0
+	defer e.mu.RUnlock()
+	for i := range Keys {
+		db.Db[Keys[i]] = &Entry{Type: "string", Value: cloneData(Values[i])}
 	}
-	delete(db.Db, Key)
-	return 1
+	return
+}
+
+func (e *Engine) EDel(selectedDb int, Keys []string) int64 {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	var count int64
+	for _, Key := range Keys {
+		if existsLocked(db, Key) == 0 {
+			count += 0
+			continue
+		}
+		delete(db.Db, Key)
+		count +=1
+	}
+	return count
 
 }
 
-func (e *Engine) EExists(selectedDb int, Key string) int {
+func existsLocked(db *Database, key string) int {
+    value, ok := db.Db[key]
+    if !ok {
+        return 0
+    }
+
+    if !value.ExpiresAt.IsZero() &&
+        time.Now().After(value.ExpiresAt) {
+        delete(db.Db, key)
+        return 0
+    }
+
+    return 1
+}
+
+func (e *Engine) EExists(selectedDb int, Keys []string) int {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	value, ok := db.Db[Key]
-	if !ok {
-		return 0
+	defer e.mu.RUnlock()
+	count := 0
+	for i := range Keys {
+		count += existsLocked(db, Keys[i])
 	}
-	if value.ExpiresAt.IsZero() || !time.Now().After(value.ExpiresAt) {
-		return 1
-	}
-	delete(db.Db, Key)
-	return 0
+	return count
 }
 
 func atoi(Value string) (int, error) {
@@ -130,15 +184,15 @@ func atoi(Value string) (int, error) {
 }
 
 func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
-	if e.EExists(selectedDb, Key) == 0 {
-		db.mu.Lock()
-		defer db.mu.Unlock()
-		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("1")}}
-		return 1, nil
-	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: add}}
+		return 1, nil
+	}
 	if db.Db[Key].Type != "string" {
 		return 0, fmt.Errorf("ERR value is not an integer or out of range")
 	}
@@ -151,15 +205,25 @@ func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
 		return 0, err
 	}
 	V += a
-	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(V))}}
 	return V, nil
 
 }
 
 func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
-	if e.EExists(selectedDb, Key) == 0 {
-		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte("-1")}}
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		d,err := atoi (string(diff))
+		if err != nil {
+			return 0, err
+		}
+		d = -d
+		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(d))}}
+		return 1, nil
 	}
 	if db.Db[Key].Type != "string" {
 		return 0, fmt.Errorf("ERR value is not an integer or out of range")
@@ -173,163 +237,251 @@ func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
 		return 0, err
 	}
 	V -= d
-	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(string(V))}}
+	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(V))}}
 	return V, nil
 }
 
 func (e *Engine) EType(selectedDb int, Key string) string {
+	e.mu.RLock()
 	db := e.Databases[selectedDb]
-	if e.EExists(selectedDb, Key) == 0 {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return "none"
 	}
 	return db.Db[Key].Type
 }
 /**************************************************************************************************/
-func (e *Engine) ERename(selectedDb int, Key string, NewKey string) {
-	db := e.Databases[selectedDb].Db
-	db[NewKey] = db[Key]
-	delete(db, Key)
-	return
+func (e *Engine) ERename(selectedDb int, Key string, NewKey string) error {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		return fmt.Errorf("ERR no such key")
+	}
+	if Key == NewKey {
+		return nil
+	}
+	db.Db[NewKey] = db.Db[Key]
+	delete(db.Db, Key)
+	return nil
+}
+
+func (e *Engine) ERenameNx(selectedDb int, Key string, NewKey string) int {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		return -1
+	}
+	if Key == NewKey {
+		return 0
+	}
+	if existsLocked(db, NewKey) == 0 {
+		db.Db[NewKey] = db.Db[Key]
+		delete(db.Db, Key)
+		return 1
+	}
+	return 0
 }
 
 func (e *Engine) EDbSize(selectedDb int) int {
-	db := e.Databases[selectedDb].Db
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
 	count := 0
-	for i := range db {
-		if e.EExists(selectedDb, i) == 1 {
+	for i := range db.Db {
+		if existsLocked(db, i) == 1 {
 			count++
 		}
 	}
 	return count
 }
 func (e *Engine) EFlushDb(selectedDb int) {
-	db := e.Databases[selectedDb].Db
-	for i := range db {
-		delete(db, i)
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	db.Db = make(map[string]*Entry)
+	return
+}
+
+func (e *Engine) EFlushAll() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := 0; i<16; i++ {
+		e.Databases[i].Db = make(map[string]*Entry)
 	}
 	return
 }
 
-func (e *Engine) ESetExpiry(selectedDb int, Key string, seconds int) int {
-	db := e.Databases[selectedDb].Db
-	if e.EExists(selectedDb, Key) == 0 {
+func (e *Engine) ESetExpiry(selectedDb int, Key string, Milliseconds int) int {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0
 	}
-	db[Key].ExpiresAt = time.Now().Add(time.Duration(seconds) * time.Millisecond)
+	db.Db[Key].ExpiresAt = time.Now().Add(time.Duration(Milliseconds) * time.Millisecond)
 	return 1
 }
 
 func (e *Engine) ETtl(selectedDb int, Key string) int64 {
-	db := e.Databases[selectedDb].Db
-	if e.EExists(selectedDb, Key) == 0 {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return -2
 	}
-	if db[Key].ExpiresAt.IsZero() {
+	if db.Db[Key].ExpiresAt.IsZero() {
 		return -1
 	}
-	return int64(db[Key].ExpiresAt.Sub(time.Now()).Seconds())
+	return int64(db.Db[Key].ExpiresAt.Sub(time.Now()).Seconds())
 }
 
 func (e *Engine) EPttl(selectedDb int, Key string) int64 {
-	db := e.Databases[selectedDb].Db
-	if e.EExists(selectedDb, Key) == 0 {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return -2
 	}
-	if db[Key].ExpiresAt.IsZero() {
+	if db.Db[Key].ExpiresAt.IsZero() {
 		return -1
 	}
-	return int64(db[Key].ExpiresAt.Sub(time.Now()).Milliseconds())
+	return int64(db.Db[Key].ExpiresAt.Sub(time.Now()).Milliseconds())
 }
 
 func (e *Engine) EPersist(selectedDb int, Key string) int {
-	db := e.Databases[selectedDb].Db
-	if e.EExists(selectedDb, Key) == 0 {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0
 	}
-	if db[Key].ExpiresAt.IsZero() {
+	if db.Db[Key].ExpiresAt.IsZero() {
 		return 0
 	}
-	db[Key].ExpiresAt = time.Time{}
+	db.Db[Key].ExpiresAt = time.Time{}
 	return 1
 }
 
-func (e *Engine) ELpush(selectedDb int, Key string, Values Data) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
-		db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
+func (e *Engine) ELpush(selectedDb int, Key string, Values []Data) int {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		db.Db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return -1
 	}
-	db[Key].Value.Arr = append([]Data{Values}, db[Key].Value.Arr...)
-	return len(db[Key].Value.Arr)
+	copy := make([]Data, len(Values))
+	for i := range Values {
+		copy = append(copy, cloneData(Values[i]))
+	}
+	db.Db[Key].Value.Arr = append(copy, db.Db[Key].Value.Arr...)
+	return len(db.Db[Key].Value.Arr)
 }
 
 func (e *Engine) ERpush(selectedDb int, Key string, Values []Data) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
-		db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		db.Db[Key] = &Entry{Type: "list", Value: Data{Kind: KindArray, Arr: []Data{}}}
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return -1
 	}
-	db[Key].Value.Arr = append(db[Key].Value.Arr, Values...)
-	return len(db[Key].Value.Arr)
+	for i := range Values {
+		db.Db[Key].Value.Arr = append(db.Db[Key].Value.Arr, cloneData(Values[i]))
+	}
+	
+	return len(db.Db[Key].Value.Arr)
 }
 
 func (e *Engine) ELpop(selectedDb int, Key string, count int) ([]Data, bool) {
-	db := e.Databases[selectedDb].Db
-	result := []Data{}
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		return []Data{}, false
+	}
+	if db.Db[Key].Type != "list" {
 		return nil, false
 	}
-	if db[Key].Type != "list" {
-		return nil, false
+	result := cloneData(db.Db[Key].Value)
+	if count > len(db.Db[Key].Value.Arr) {
+		delete(db.Db, Key)
+		return result.Arr, true
 	}
-	if count > len(db[Key].Value.Arr) {
-		result = db[Key].Value.Arr
-		delete(db, Key)
-		return result, true
+	db.Db[Key].Value.Arr = db.Db[Key].Value.Arr[count:]
+	if len(db.Db[Key].Value.Arr) == 0 {
+		delete(db.Db, Key)
 	}
-	result = db[Key].Value.Arr[:count]
-	db[Key].Value.Arr = db[Key].Value.Arr[count:]
-	if len(db[Key].Value.Arr) == 0 {
-		delete(db, Key)
-	}
-	return result, true
+	return result.Arr[:count], true
 }
 func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
-	db := e.Databases[selectedDb].Db
-	result := []Data{}
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return nil, false
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return nil, false
 	}
-	if count > len(db[Key].Value.Arr) {
-		result = db[Key].Value.Arr
-		delete(db, Key)
-		return result, true
+	result := cloneData(db.Db[Key].Value)
+	if count > len(db.Db[Key].Value.Arr) {
+		delete(db.Db, Key)
+		return result.Arr, true
 	}
-	result = db[Key].Value.Arr[len(db[Key].Value.Arr)-count:]
-	db[Key].Value.Arr = db[Key].Value.Arr[:len(db[Key].Value.Arr)-count]
-	if len(db[Key].Value.Arr) == 0 {
-		delete(db, Key)
+	db.Db[Key].Value.Arr = db.Db[Key].Value.Arr[:len(db.Db[Key].Value.Arr)-count]
+	if len(db.Db[Key].Value.Arr) == 0 {
+		delete(db.Db, Key)
 	}
-	return result, true
+	return result.Arr[len(result.Arr)-count:], true
 }
 
 func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Data, bool) {
-	db := e.Databases[selectedDb].Db
-	result := []Data{}
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return []Data{}, false
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return nil, false
 	}
-	length := len(db[Key].Value.Arr)
+	result := cloneData(db.Db[Key].Value)
+	length := len(db.Db[Key].Value.Arr)
 	if start < 0 {
 		start = length + start
 	}
@@ -345,137 +497,185 @@ func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Dat
 	if start > stop || start >= length {
 		return []Data{}, true
 	}
-	result = db[Key].Value.Arr[start : stop+1]
-	return result, true
+	return result.Arr[start:stop+1], true
 }
 
 func (e *Engine) ELlen(selectedDb int, Key string) (int, bool) {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0, false
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return -1, false
 	}
-	return len(db[Key].Value.Arr), true
+	return len(db.Db[Key].Value.Arr), true
 }
 
 func (e *Engine) ELindex(selectedDb int, Key string, index int) (Data, bool) {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return Data{Kind: KindBulkString, isNull: true}, false
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return Data{}, false
 	}
-	length := len(db[Key].Value.Arr)
+	length := len(db.Db[Key].Value.Arr)
 	if index < 0 {
 		index = length + index
 	}
 	if index < 0 || index >= length {
 		return Data{Kind: KindBulkString, isNull: true}, false
 	}
-	return db[Key].Value.Arr[index], true
+	return cloneData(db.Db[Key].Value.Arr[index]), true
 }
 func (e *Engine) ELset(selectedDb int, Key string, index int, value Data) (Data, bool) {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return Data{Kind: KindBulkString, isNull: true}, false
 	}
-	if db[Key].Type != "list" {
+	if db.Db[Key].Type != "list" {
 		return Data{isNull: false}, false
 	}
-	length := len(db[Key].Value.Arr)
+	length := len(db.Db[Key].Value.Arr)
 	if index < 0 {
 		index = length + index
 	}
 	if index < 0 || index >= length {
 		return Data{isNull: true}, true
 	}
-	db[Key].Value.Arr[index] = value
+	db.Db[Key].Value.Arr[index] = value
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}, true
 }
 
-func (e *Engine) EHset(selectedDb int, Key string, field string, value string) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
-		db[Key] = &Entry{Type: "hash", Hash: make(map[string]string)}
+func (e *Engine) EHset(selectedDb int, Key string, field []string, value []string) int {
+	e.mu.Lock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		db.Db[Key] = &Entry{Type: "hash", Hash: make(map[string]string)}
 	}
-	if db[Key].Type != "hash" {
+	if db.Db[Key].Type != "hash" {
 		return -1
 	}
-	if _, ok := db[Key].Hash[field]; !ok {
-		db[Key].Hash[field] = value
-		return 1
+	count := 0
+	for i, f := range field {
+		if _, ok := db.Db[Key].Hash[f]; !ok {
+			db.Db[Key].Hash[f] = value[i]
+			count++
+		} else {
+			db.Db[Key].Hash[f] = value[i]
+		}
 	}
-	db[Key].Hash[field] = value
-	return 0
+	return count
 }
 
-func (e *Engine) EHget(selectedDb int, Key string, field string) (string, bool) {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
-		return "", false
+func (e *Engine) EHget(selectedDb int, Key string, field string) (string, bool, error) {
+	e.mu.Lock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
+		return "", false, nil
 	}
-	if db[Key].Type != "hash" {
-		return "Err WRONGTYPE  Operation against a key holding the wrong kind of value", false
+	if db.Db[Key].Type != "hash" {
+		return "", false, fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")
 	}
-	value, ok := db[Key].Hash[field]
+	value, ok := db.Db[Key].Hash[field]
 	if !ok {
-		return "", false
+		return "", false, nil
 	}
-	return value, true
+	return value, true, nil
 }
 
-func (e *Engine) EHdel(selectedDb int, Key string, field string) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+func (e *Engine) EHdel(selectedDb int, Key string, field []string) int {
+	e.mu.Lock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0
 	}
-	if db[Key].Type != "hash" {
+	if db.Db[Key].Type != "hash" {
 		return -1
 	}
-	if _, ok := db[Key].Hash[field]; !ok {
-		return 0
+	count := 0
+	for _, f := range field {
+		if _, ok := db.Db[Key].Hash[f]; !ok {
+			count += 0
+			continue
+		}
+		delete(db.Db[Key].Hash, f)
+		count++
 	}
-	delete(db[Key].Hash, field)
-	if len(db[Key].Hash) == 0 {
-		delete(db, Key)
+	if len(db.Db[Key].Hash) == 0 {
+		delete(db.Db, Key)
 	}
-	return 1
+	return count
 }
 
 func (e *Engine) EHexists(selectedDb int, Key string, field string) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.Lock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0
 	}
-	if db[Key].Type != "hash" {
+	if db.Db[Key].Type != "hash" {
 		return -1
 	}
-	if _, ok := db[Key].Hash[field]; !ok {
+	if _, ok := db.Db[Key].Hash[field]; !ok {
 		return 0
 	}
 	return 1
 }
 
 func (e *Engine) EHlen(selectedDb int, Key string) int {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.Lock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return 0
 	}
-	if db[Key].Type != "hash" {
+	if db.Db[Key].Type != "hash" {
 		return -1
 	}
-	return len(db[Key].Hash)
+	return len(db.Db[Key].Hash)
 }
 func (e *Engine) EHgetall(selectedDb int, Key string) (map[string]string, bool) {
-	db := e.Databases[selectedDb].Db
-	if _, ok := db[Key]; !ok {
+	e.mu.RLock()
+	db := e.Databases[selectedDb]
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	defer e.mu.RUnlock()
+	if existsLocked(db, Key) == 0 {
 		return map[string]string{}, false
 	}
-	if db[Key].Type != "hash" {
+	if db.Db[Key].Type != "hash" {
 		return nil, false
 	}
-	return db[Key].Hash, true
+	result := make(map[string]string, len(db.Db[Key].Hash))
+	for k, v := range db.Db[Key].Hash {
+		result[k] = v
+	}
+	return result, true
 }

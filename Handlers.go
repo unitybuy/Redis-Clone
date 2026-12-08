@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"slices"
 )
 
 var Select int = 0
@@ -36,8 +37,8 @@ func (c *Client) HandleSelect(Args []Data) Data {
 	if Args[1].Kind != KindInteger {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
-	if Args[1].Number < 16 && Args[1].Number > 0 {
-		c.selectedDb = int(Args[1].Number) - 1
+	if Args[1].Number < 16 && Args[1].Number >= 0 {
+		c.selectedDb = int(Args[1].Number) 
 	} else {
 		return Data{Kind: KindError, Err: errors.New("Err DB index out of range")}
 	}
@@ -85,22 +86,28 @@ func handleOptions(Options []string) (setOptions, error) {
 			if Opts.XX {
 				return Opts, fmt.Errorf("Invalid Syntax. Cannot set XX and NX")
 			}
+			if Opts.NX {
+				return Opts, fmt.Errorf("syntax error")
+			}
 			Opts.NX = true
 		case "XX":
 			if Opts.NX {
 				return Opts, fmt.Errorf("Invalid Syntax. Cannot set XX and NX")
 			}
+			if Opts.XX {
+				return Opts, fmt.Errorf("syntax error")
+			}
 			Opts.XX = true
 		case "EX", "PX":
-			if Opts.Expiry != 0 {
+			if Opts.Expiry != 0 || i+1 >= len(Options) {
 				return Opts, fmt.Errorf("Invalid Syntax")
 			}
-			Time, err := strconv.Atoi(Options[i])
+			Time, err := strconv.Atoi(Options[i+1])
 			if err != nil || Time <= 0 {
 				return Opts, fmt.Errorf("Invalid Syntax. %v is not a valid duration\n", Time)
 			}
-			if Options[i] == "EX" {
-				Opts.Expiry = time.Duration(Time) * (1000 * time.Millisecond)
+			if strings.ToUpper(Options[i]) == "EX" {
+				Opts.Expiry = time.Duration(Time) * time.Second
 			} else {
 				Opts.Expiry = time.Duration(Time) * time.Millisecond
 			}
@@ -108,7 +115,9 @@ func handleOptions(Options []string) (setOptions, error) {
 			i++
 
 		default:
-			if _, err := strconv.Atoi(Options[i]); err != nil {
+			_, err1 := strconv.Atoi(Options[i-1])
+			_, err2 := strconv.Atoi(Options[i])
+			if err1 != nil && err2 == nil {
 				continue
 			}
 			return Opts, fmt.Errorf("syntax error")
@@ -121,47 +130,47 @@ func handleOptions(Options []string) (setOptions, error) {
 func (c *Client) HandleGet(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	Value, ok := c.Eget(c.selectedDb, Key)
-	return Data{Kind: KindBulkString, BulkStr: Value.BulkStr, isNull: ok}
+	Value.isNull = !ok
+	return Value
 
 }
 
 func (c *Client) HandleDel(Args []Data) Data {
-	count := 0
-	for i := range Args[1:] {
-		count += c.EDel(c.selectedDb, string(Args[i].BulkStr))
+	keys := make([]string, len(Args[1:]))
+	for i := 1; i < len(Args); i++ {
+		keys[i-1] = string(Args[i].BulkStr)
 	}
+	count := c.EDel(c.selectedDb, keys)
 	return Data{Kind: KindInteger, Number: int64(count)}
 }
 
 func (c *Client) HandleExists(Args []Data) Data {
-	count := 0
-	for i := range Args[1:] {
-		count += c.EExists(c.selectedDb, string(Args[i].BulkStr))
+	Keys := make([]string, len(Args[1:]))
+	for i := 1; i < len(Args); i++ {
+		Keys[i-1] = string(Args[i].BulkStr)
 	}
+	count := c.EExists(c.selectedDb, Keys)
 	return Data{Kind: KindInteger, Number: int64(count)}
 }
 
 func (c *Client) HandleMset(Args []Data) Data {
-	i := 1
-	j := 2
-	for {
-		if j >= len(Args)-1 {
-			break
-		}
-		_ = c.Eset(c.selectedDb, string(Args[i].BulkStr), Args[j], setOptions{})
-		i += 2
-		j += 2
+	Keys := make([]string, len(Args[1:])/2)
+	Values := make([]Data, len(Args[1:])/2)
+	for i,j := 1,0; i+1 < len(Args); i,j = i+2, j+1 {
+		Keys[j] = string(Args[i].BulkStr)
+		Values[j] = cloneData(Args[i])
 	}
+	c.EMset(c.selectedDb, Keys, Values)
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
 func (c *Client) HandleMget(Args []Data) Data {
-	ArrData := Data{Kind: KindArray, Arr: make([]Data, 0, len(Args)-1)}
-	for i := range Args[1:] {
-		Value, ok := c.Eget(c.selectedDb, string(Args[i].BulkStr))
-		ArrData.Arr = append(ArrData.Arr, Data{Kind: KindBulkString, BulkStr: Value.BulkStr, isNull: ok})
+	keys := make([]string, len(Args))
+	for i := 1; i < len(Args); i++ {
+		keys[i-1] = string(Args[i].BulkStr)
 	}
-	return ArrData
+	result := c.EMget(c.selectedDb, keys)
+	return result
 }
 
 func (c *Client) HandleIncr(Args []Data) Data {
@@ -199,24 +208,22 @@ func (c *Client) HandleType(Args []Data) Data {
 func (c *Client) HandleRename(Args []Data) Data {
 	OldKey := string(Args[1].BulkStr)
 	NewKey := string(Args[2].BulkStr)
-	if c.EExists(c.selectedDb, OldKey) == 0 {
-		return Data{Kind: KindError, Err: errors.New("Err no such key")}
+	
+	err := c.ERename(c.selectedDb, OldKey, NewKey)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
 	}
-	c.ERename(c.selectedDb, OldKey, NewKey)
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
 func (c *Client) HandleRenameNx(Args []Data) Data {
 	OldKey := string(Args[1].BulkStr)
 	NewKey := string(Args[2].BulkStr)
-	if c.EExists(c.selectedDb, OldKey) == 0 {
-		return Data{Kind: KindError, Err: errors.New("Err no such key")}
+	n := c.ERenameNx(c.selectedDb, OldKey, NewKey)
+	if n == -1 {
+		return Data{Kind: KindError, Err: errors.New("ERR no such key")}
 	}
-	if c.EExists(c.selectedDb, NewKey) == 1 {
-		return Data{Kind: KindInteger, Number: 0}
-	}
-	c.ERename(c.selectedDb, OldKey, NewKey)
-	return Data{Kind: KindInteger, Number: 1}
+	return Data{Kind: KindInteger, Number: int64(n)}
 }
 
 func (c *Client) HandleDbSize(Args []Data) Data {
@@ -230,9 +237,7 @@ func (c *Client) HandleFlushDb(Args []Data) Data {
 }
 
 func (c *Client) HandleFlushAll(Args []Data) Data {
-	for i := 0; i < 16; i++ {
-		c.EFlushDb(i)
-	}
+	c.EFlushAll()
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
@@ -276,11 +281,10 @@ func (c *Client) HandlePersist(Args []Data) Data {
 
 func (c *Client) HandleLpush(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Values := Args[2:]
+	Values := slices.Clone(Args[2:])
+	slices.Reverse(Values)
 	var count int
-	for i := range Values {
-		count = c.ELpush(c.selectedDb, Key, Values[i])
-	}
+	count = c.ELpush(c.selectedDb, Key, Values)
 	if count < 0 {
 		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 	}
@@ -289,7 +293,10 @@ func (c *Client) HandleLpush(Args []Data) Data {
 
 func (c *Client) HandleRpush(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Values := Args[2:]
+	Values := make([]Data, len(Args)-2)
+	for i:= 2; i< len(Args); i++ {
+		Values[i-2] = cloneData(Args[i])
+	}
 	var count int
 	count = c.ERpush(c.selectedDb, Key, Values)
 	if count < 1 {
@@ -299,7 +306,7 @@ func (c *Client) HandleRpush(Args []Data) Data {
 }
 func (c *Client) HandleLpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	var count int
+	count := 1
 	if len(Args) > 2 {
 		count = int(Args[2].Number)
 	}
@@ -308,14 +315,17 @@ func (c *Client) HandleLpop(Args []Data) Data {
 	}
 	Value, ok := c.ELpop(c.selectedDb, Key, count)
 	if !ok {
-		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
+		if Value ==nil{
+			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+		}
+		return Data{Kind: KindArray, isNull: true}
 	}
 	return Data{Kind: KindArray, Arr: Value}
 }
 
 func (c *Client) HandleRpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	var count int
+	count := 1
 	if len(Args) > 2 {
 		count = int(Args[2].Number)
 	}
@@ -324,7 +334,10 @@ func (c *Client) HandleRpop(Args []Data) Data {
 	}
 	Value, ok := c.ERpop(c.selectedDb, Key, count)
 	if !ok {
-		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
+		if Value == nil {
+			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+		}
+		return Data{Kind: KindArray, isNull: true}
 	}
 	return Data{Kind: KindArray, Arr: Value}
 }
@@ -388,12 +401,15 @@ func (c *Client) HandleHset(Args []Data) Data {
 		return Data{Kind: KindError, Err: errors.New("ERR wrong number of arguments for 'hset' command")}
 	}
 	count := 0
-	for i := 2; i < len(Args); i += 2 {
-		n := c.EHset(c.selectedDb, Key, string(Args[i].BulkStr), string(Args[i+1].BulkStr))
-		if n == -1 {
-			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
-		}
-		count += n
+	Fields := make([]string, (len(Args)/2)-1)
+	Values := make([]string, (len(Args)/2)-1)
+	for i,j := 2, 0; i < len(Args); i, j = i+2, j+1 {
+		Fields[j] = string(Args[i].BulkStr)
+		Values[j] = string(Args[i+1].BulkStr)
+	}
+	count = c.EHset(c.selectedDb, Key, Fields, Values)
+	if count == -1 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 	}
 	return Data{Kind: KindInteger, Number: int64(count)}
 }
@@ -401,27 +417,27 @@ func (c *Client) HandleHset(Args []Data) Data {
 func (c *Client) HandleHget(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	Field := string(Args[2].BulkStr)
-	Value, ok := c.EHget(c.selectedDb, Key, Field)
+	Value, ok, err := c.EHget(c.selectedDb, Key, Field)
 	if !ok {
-		if Value == "" {
-			return Data{Kind: KindBulkString, isNull: true}
+		if err != nil {
+			return Data{Kind: KindError, Err: err}
 		}
-		return Data{Kind: KindError, Err: errors.New(Value)}
+		return Data{Kind: KindBulkString, isNull: !ok}
 	}
 	return Data{Kind: KindBulkString, BulkStr: []byte(Value)}
 }
 
 func (c *Client) HandleHdel(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	count := 0
-	for i := range Args[2:] {
-		n := c.EHdel(c.selectedDb, Key, string(Args[i].BulkStr))
-		if n == -1 {
-			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
-		}
-		count += n
+	Fields := make([]string, len(Args)-2)
+	for i := 2; i < len(Args); i++ {
+		Fields[i-2] = string(Args[i].BulkStr)
 	}
-	return Data{Kind: KindInteger, Number: int64(count)}
+	n := c.EHdel(c.selectedDb, Key, Fields)
+	if n == -1 {
+		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
+	}
+	return Data{Kind: KindInteger, Number: int64(n)}
 }
 
 func (c *Client) HandleHexists(Args []Data) Data {
