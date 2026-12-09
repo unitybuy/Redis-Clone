@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-var Select int = 0
+
 
 type setOptions struct {
 	NX     bool
@@ -34,11 +34,12 @@ func (c *Client) HandleEcho(Args []Data) Data {
 }
 
 func (c *Client) HandleSelect(Args []Data) Data {
-	if Args[1].Kind != KindInteger {
-		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
+	Select, err := strconv.Atoi(string(Args[1].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not an integer")}
 	}
-	if Args[1].Number < 16 && Args[1].Number >= 0 {
-		c.selectedDb = int(Args[1].Number)
+	if Select < 16 && Select >= 0 {
+		c.selectedDb = Select
 	} else {
 		return Data{Kind: KindError, Err: errors.New("Err DB index out of range")}
 	}
@@ -149,6 +150,12 @@ func (c *Client) HandleExists(Args []Data) Data {
 }
 
 func (c *Client) HandleMset(Args []Data) Data {
+	if len(Args)%2 == 0 {
+		return Data {
+			Kind: KindError,
+			Err: errors.New("Err wrong number of arguments for 'mset' command"),
+		}
+	}
 	Keys := make([]string, len(Args[1:])/2)
 	Values := make([]Data, len(Args[1:])/2)
 	for i, j := 1, 0; i+1 < len(Args); i, j = i+2, j+1 {
@@ -178,7 +185,7 @@ func (c *Client) HandleIncr(Args []Data) Data {
 	if err != nil {
 		return Data{Kind: KindError, Err: err}
 	}
-	return Data{Kind: KindInteger, Number: int64(val)}
+	return Data{Kind: KindInteger, Number: val}
 }
 
 func (c *Client) HandleDecr(Args []Data) Data {
@@ -192,12 +199,12 @@ func (c *Client) HandleDecr(Args []Data) Data {
 	if err != nil {
 		return Data{Kind: KindError, Err: err}
 	}
-	return Data{Kind: KindInteger, Number: int64(val)}
+	return Data{Kind: KindInteger, Number: val}
 }
 
 func (c *Client) HandleType(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	return Data{Kind: KindBulkString, BulkStr: []byte(c.EType(c.selectedDb, Key))}
+	return Data{Kind: KindSimpleString, SimpleStr: c.EType(c.selectedDb, Key)}
 }
 
 func (c *Client) HandleRename(Args []Data) Data {
@@ -242,6 +249,10 @@ func (c *Client) HandleExpire(Args []Data) Data {
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
+	if Expiry <= 0 {
+        result := c.EDel(c.selectedDb, []string{Key})
+        return Data{Kind: KindInteger, Number: result}
+    }
 	result := c.ESetExpiry(c.selectedDb, Key, Expiry*1000)
 	return Data{Kind: KindInteger, Number: int64(result)}
 }
@@ -252,6 +263,10 @@ func (c *Client) HandlePexpire(Args []Data) Data {
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
+	if Expiry <= 0 {
+        result := c.EDel(c.selectedDb, []string{Key})
+        return Data{Kind: KindInteger, Number: result}
+    }
 	result := c.ESetExpiry(c.selectedDb, Key, Expiry)
 	return Data{Kind: KindInteger, Number: int64(result)}
 }
@@ -303,7 +318,11 @@ func (c *Client) HandleLpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	count := 1
 	if len(Args) > 2 {
-		count = int(Args[2].Number)
+		n,err := strconv.Atoi(string(Args[2].BulkStr))
+		if err != nil {
+			return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+		}
+		count = n
 	}
 	if count < 0 {
 		return Data{Kind: KindError, Err: errors.New("Err value is out of range, must be positive")}
@@ -313,7 +332,13 @@ func (c *Client) HandleLpop(Args []Data) Data {
 		if Value == nil {
 			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 		}
+		if len(Args) <= 2 {
+			return Data{Kind: KindBulkString, isNull: true}
+		}
 		return Data{Kind: KindArray, isNull: true}
+	}
+	if len(Args) <= 2 {
+		return Data{Kind: KindBulkString, BulkStr: Value[0].BulkStr}
 	}
 	return Data{Kind: KindArray, Arr: Value}
 }
@@ -322,7 +347,11 @@ func (c *Client) HandleRpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	count := 1
 	if len(Args) > 2 {
-		count = int(Args[2].Number)
+		n,err := strconv.Atoi(string(Args[2].BulkStr))
+		if err != nil {
+			return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+		}
+		count = n
 	}
 	if count < 0 {
 		return Data{Kind: KindError, Err: errors.New("Err value is out of range, must be positive")}
@@ -332,14 +361,26 @@ func (c *Client) HandleRpop(Args []Data) Data {
 		if Value == nil {
 			return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}
 		}
+		if len(Args) <= 2 {
+			return Data{Kind: KindBulkString, isNull: true}
+		}
 		return Data{Kind: KindArray, isNull: true}
+	}
+	if len(Args) <= 2 {
+		return Data{Kind: KindBulkString, BulkStr: Value[0].BulkStr}
 	}
 	return Data{Kind: KindArray, Arr: Value}
 }
 func (c *Client) HandleLrange(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Start := int(Args[2].Number)
-	End := int(Args[3].Number)
+	Start,err := strconv.Atoi(string(Args[2].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+	}
+	End,err := strconv.Atoi(string(Args[3].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+	}
 	Value, ok := c.ELrange(c.selectedDb, Key, Start, End)
 	if !ok {
 		if Value != nil {
@@ -363,7 +404,10 @@ func (c *Client) HandleLlen(Args []Data) Data {
 
 func (c *Client) HandleLindex(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Index := int(Args[2].Number)
+	Index, err := strconv.Atoi(string(Args[2].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+	}
 	Value, ok := c.ELindex(c.selectedDb, Key, Index)
 	if !ok {
 		if Value.isNull {
@@ -375,7 +419,10 @@ func (c *Client) HandleLindex(Args []Data) Data {
 }
 func (c *Client) HandleLset(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Index := int(Args[2].Number)
+	Index, err := strconv.Atoi(string(Args[2].BulkStr))
+	if err != nil {
+		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
+	}
 	Value := Args[3]
 	Result, ok := c.ELset(c.selectedDb, Key, Index, Value)
 	if !ok {

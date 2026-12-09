@@ -5,8 +5,12 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"slices"
 )
-
+const (
+    maxInt64 = int64(1<<63 - 1)
+    minInt64 = -1 << 63
+)
 type Entry struct {
 	Type      string
 	Value     Data
@@ -32,14 +36,44 @@ func NewEngine() *Engine {
 	return &engine
 }
 
-func (e *Engine) KeyCount(selectedDb int) int {
+
+func checkedAdd(a, b int64) (int64, bool) {
+    if b > 0 && a > maxInt64-b {
+        return 0, false
+    }
+
+    if b < 0 && a < minInt64-b {
+        return 0, false
+    }
+
+    return a + b, true
+}
+
+func checkedSub(a, b int64) (int64, bool) {
+    if b > 0 && a < minInt64+b {
+        return 0, false
+    }
+
+    if b < 0 && a > maxInt64+b {
+        return 0, false
+    }
+
+    return a - b, true
+}
+
+func (e *Engine) KeyCount(selectedDb int) int64 {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	
-	return len(db.Db)
+	var len int64
+	for key := range db.Db {
+		if n := existsLocked(db ,key); n == 1{
+			len++
+		}
+	}
+	return len
 }
 
 func cloneData(d Data) Data {
@@ -175,73 +209,122 @@ func (e *Engine) EExists(selectedDb int, Keys []string) int {
 	return count
 }
 
-func atoi(Value string) (int, error) {
-	val, err := strconv.Atoi(Value)
-	if err != nil {
-		return 0, fmt.Errorf("%v is not an integer or out of range", Value)
-	}
-	return val, nil
-}
-
-func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int, error) {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	db := e.Databases[selectedDb]
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	a, err := atoi(string(add))
-	if err != nil {
-    	return 0, err
-	}
-
-	if existsLocked(db, Key) == 0 {
-    	db.Db[Key] = &Entry{
-        	Type: "string",
-        	Value: Data{
-            Kind: KindBulkString,
-            BulkStr: []byte(strconv.Itoa(a)),
-        },
+func atoi(Value string) (int64, error) {
+	val, err := strconv.ParseInt(Value, 10, 64)
+    if err != nil {
+        return 0, fmt.Errorf("ERR value is not an integer or out of range")
     }
-    return a, nil
-	}
-	if db.Db[Key].Type != "string" {
-		return 0, fmt.Errorf("ERR value is not an integer or out of range")
-	}
-	V, err := atoi(string(db.Db[Key].Value.BulkStr))
-	if err != nil {
-		return 0, err
-	}
-	V += a
-	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(V))}}
-	return V, nil
-
+    return val, nil
 }
 
-func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int, error) {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	db := e.Databases[selectedDb]
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	d, err := atoi(string(diff))
-	if err != nil {
-		return 0, err
-	}
-	d = -d
-	if existsLocked(db, Key) == 0 {
-		db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(d))}}
-		return d, nil
-	}
-	if db.Db[Key].Type != "string" {
-		return 0, fmt.Errorf("ERR value is not an integer or out of range")
-	}
-	V, err := atoi(string(db.Db[Key].Value.BulkStr))
-	if err != nil {
-		return 0, err
-	}
-	V -= d
-	db.Db[Key] = &Entry{Type: "string", Value: Data{Kind: KindBulkString, BulkStr: []byte(strconv.Itoa(V))}}
-	return V, nil
+func (e *Engine) EIncr(selectedDb int, Key string, add []byte) (int64, error) {
+    e.mu.RLock()
+    defer e.mu.RUnlock()
+
+    db := e.Databases[selectedDb]
+    db.mu.Lock()
+    defer db.mu.Unlock()
+
+    a, err := atoi(string(add))
+    if err != nil {
+        return 0, err
+    }
+
+    if existsLocked(db, Key) == 0 {
+        db.Db[Key] = &Entry{
+            Type: "string",
+            Value: Data{
+                Kind:    KindBulkString,
+                BulkStr: []byte(strconv.FormatInt(a, 10)),
+            },
+        }
+        return a, nil
+    }
+
+    entry := db.Db[Key]
+
+    if entry.Type != "string" {
+        return 0, fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")
+    }
+
+    v, err := atoi(string(entry.Value.BulkStr))
+    if err != nil {
+        return 0, err
+    }
+
+    result, ok := checkedAdd(v, a)
+    if !ok {
+        return 0, fmt.Errorf("ERR increment would overflow")
+    }
+
+    db.Db[Key] = &Entry{
+        Type: "string",
+        Value: Data{
+            Kind:    KindBulkString,
+            BulkStr: []byte(strconv.FormatInt(result, 10)),
+        },
+        ExpiresAt: entry.ExpiresAt,
+    }
+
+    return result, nil
+}
+
+func (e *Engine) EDecr(selectedDb int, Key string, diff []byte) (int64, error) {
+    e.mu.RLock()
+    defer e.mu.RUnlock()
+
+    db := e.Databases[selectedDb]
+    db.mu.Lock()
+    defer db.mu.Unlock()
+
+    d, err := atoi(string(diff))
+    if err != nil {
+        return 0, err
+    }
+
+    if existsLocked(db, Key) == 0 {
+        result, ok := checkedSub(0, d)
+        if !ok {
+            return 0, fmt.Errorf("ERR decrement would overflow")
+        }
+
+        db.Db[Key] = &Entry{
+            Type: "string",
+            Value: Data{
+                Kind:    KindBulkString,
+                BulkStr: []byte(strconv.FormatInt(result, 10)),
+            },
+        }
+
+        return result, nil
+    }
+
+    entry := db.Db[Key]
+
+    if entry.Type != "string" {
+        return 0, fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")
+    }
+
+    v, err := atoi(string(entry.Value.BulkStr))
+    if err != nil {
+        return 0, err
+    }
+
+    result, ok := checkedSub(v, d)
+    if !ok {
+        return 0, fmt.Errorf("ERR decrement would overflow")
+    }
+
+    db.Db[Key] = &Entry{
+        Type: "string",
+        Value: Data{
+            Kind:    KindBulkString,
+            BulkStr: []byte(strconv.FormatInt(result, 10)),
+        },
+        ExpiresAt: entry.ExpiresAt,
+    }
+
+    return result, nil
 }
 
 func (e *Engine) EType(selectedDb int, Key string) string {
@@ -431,6 +514,9 @@ func (e *Engine) ELpop(selectedDb int, Key string, count int) ([]Data, bool) {
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	if count < 0 {
+    	return nil, false
+	}
 	if existsLocked(db, Key) == 0 {
 		return []Data{}, false
 	}
@@ -454,6 +540,9 @@ func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
 	db := e.Databases[selectedDb]
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	if count < 0 {
+    	return nil, false
+	}
 	if existsLocked(db, Key) == 0 {
 		return []Data{}, false
 	}
@@ -461,6 +550,7 @@ func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
 		return nil, false
 	}
 	result := cloneData(db.Db[Key].Value)
+	slices.Reverse(result.Arr)
 	if count > len(db.Db[Key].Value.Arr) {
 		delete(db.Db, Key)
 		return result.Arr, true
@@ -469,7 +559,8 @@ func (e *Engine) ERpop(selectedDb int, Key string, count int) ([]Data, bool) {
 	if len(db.Db[Key].Value.Arr) == 0 {
 		delete(db.Db, Key)
 	}
-	return result.Arr[len(result.Arr)-count:], true
+	
+	return result.Arr[:count], true
 }
 
 func (e *Engine) ELrange(selectedDb int, Key string, start int, stop int) ([]Data, bool) {
