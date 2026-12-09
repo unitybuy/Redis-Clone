@@ -115,11 +115,6 @@ func handleOptions(Options []string) (setOptions, error) {
 			i++
 
 		default:
-			_, err1 := strconv.Atoi(Options[i-1])
-			_, err2 := strconv.Atoi(Options[i])
-			if err1 != nil && err2 == nil {
-				continue
-			}
 			return Opts, fmt.Errorf("syntax error")
 		}
 	}
@@ -158,14 +153,14 @@ func (c *Client) HandleMset(Args []Data) Data {
 	Values := make([]Data, len(Args[1:])/2)
 	for i, j := 1, 0; i+1 < len(Args); i, j = i+2, j+1 {
 		Keys[j] = string(Args[i].BulkStr)
-		Values[j] = cloneData(Args[i])
+		Values[j] = cloneData(Args[i+1])
 	}
 	c.EMset(c.selectedDb, Keys, Values)
 	return Data{Kind: KindSimpleString, SimpleStr: "OK"}
 }
 
 func (c *Client) HandleMget(Args []Data) Data {
-	keys := make([]string, len(Args))
+	keys := make([]string, len(Args)-1)
 	for i := 1; i < len(Args); i++ {
 		keys[i-1] = string(Args[i].BulkStr)
 	}
@@ -347,7 +342,7 @@ func (c *Client) HandleLrange(Args []Data) Data {
 	End := int(Args[3].Number)
 	Value, ok := c.ELrange(c.selectedDb, Key, Start, End)
 	if !ok {
-		if Value == nil {
+		if Value != nil {
 			return Data{Kind: KindArray, Arr: []Data{}}
 		}
 		return Data{Kind: KindError, Err: errors.New("Err WRONGTYPE  Operation against a key holding the wrong kind of value OR key does not exist")}
@@ -397,7 +392,7 @@ func (c *Client) HandleLset(Args []Data) Data {
 
 func (c *Client) HandleHset(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	if len(Args)%2 == 0 {
+	if len(Args)%2 != 0 {
 		return Data{Kind: KindError, Err: errors.New("ERR wrong number of arguments for 'hset' command")}
 	}
 	count := 0
