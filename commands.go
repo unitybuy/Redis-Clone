@@ -2,13 +2,13 @@ package main
 
 import (
 	"errors"
-	"math"
 	"strings"
 )
 
 type Command struct {
 	Handler func(*Client, []Data) Data
-	Arity   int
+	MinArity   int
+	MaxArity	int
 }
 
 var commands map[string]Command
@@ -17,168 +17,211 @@ func init() {
 	commands = map[string]Command{
 		"PING": {
 			Handler: (*Client).HandlePing,
-			Arity:   -2,
+			MinArity:   1,
+			MaxArity: 2,
 		},
 		"ECHO": {
 			Handler: (*Client).HandleEcho,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"QUIT": {
 			Handler: (*Client).HandleQuit,
-			Arity:   1,
+			MinArity:   1,
+			MaxArity: 1,
 		},
 		"SELECT": {
 			Handler: (*Client).HandleSelect,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"INFO": {
 			Handler: (*Client).HandleInfo,
-			Arity:   -1,
+			MinArity:   1,
+			MaxArity: 1,
 		},
 		"SET": {
 			Handler: (*Client).HandleSet,
-			Arity:   -5,
+			MinArity:   3,
+			MaxArity: 5,
 		},
 		"DEL": {
 			Handler: (*Client).HandleDel,
-			Arity:   math.MinInt,
+			MinArity:   2,
+			MaxArity: -1,
 		},
 		"EXISTS": {
 			Handler: (*Client).HandleExists,
-			Arity:   math.MinInt,
+			MinArity:   2,
+			MaxArity: -1,
 		},
 		"MSET": {
 			Handler: (*Client).HandleMset,
-			Arity:   math.MinInt,
+			MinArity:   3,
+			MaxArity: -1,
 		},
 		"INCR": {
 			Handler: (*Client).HandleIncr,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"DECR": {
 			Handler: (*Client).HandleDecr,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"INCRBY": {
 			Handler: (*Client).HandleIncr,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"DECRBY": {
 			Handler: (*Client).HandleDecr,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"TYPE": {
 			Handler: (*Client).HandleType,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"RENAME": {
 			Handler: (*Client).HandleRename,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"RENAMENX": {
 			Handler: (*Client).HandleRenameNx,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"DBSIZE": {
 			Handler: (*Client).HandleDbSize,
-			Arity:   1,
+			MinArity:   1,
+			MaxArity: 1,
 		},
 		"EXPIRE": {
 			Handler: (*Client).HandleExpire,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"PEXPIRE": {
 			Handler: (*Client).HandlePexpire,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"TTL": {
 			Handler: (*Client).HandleTtl,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"PTTL": {
 			Handler: (*Client).HandlePttl,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"PERSIST": {
 			Handler: (*Client).HandlePersist,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"FLUSHDB": {
 			Handler: (*Client).HandleFlushDb,
-			Arity:   1,
+			MinArity:   1,
+			MaxArity: 1,
 		},
 		"FLUSHALL": {
 			Handler: (*Client).HandleFlushAll,
-			Arity:   1,
+			MinArity:   1,
+			MaxArity: 1,
 		},
 		"LPUSH": {
 			Handler: (*Client).HandleLpush,
-			Arity:   math.MinInt,
+			MinArity:   3,
+			MaxArity: -1,
 		},
 		"RPUSH": {
 			Handler: (*Client).HandleRpush,
-			Arity:   math.MinInt,
+			MinArity:   3,
+			MaxArity: -1,
 		},
 		"LPOP": {
 			Handler: (*Client).HandleLpop,
-			Arity:   -3,
+			MinArity:   2,
+			MaxArity: 3,
 		},
 		"RPOP": {
 			Handler: (*Client).HandleRpop,
-			Arity:   -3,
+			MinArity:   2,
+			MaxArity: 3,
 		},
 		"LRANGE": {
 			Handler: (*Client).HandleLrange,
-			Arity:   4,
+			MinArity:   4,
+			MaxArity: 4,
 		},
 		"LINDEX": {
 			Handler: (*Client).HandleLindex,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"LLEN": {
 			Handler: (*Client).HandleLlen,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"LSET": {
 			Handler: (*Client).HandleLset,
-			Arity:   4,
+			MinArity:   4,
+			MaxArity: 4,
 		},
 		"HSET": {
 			Handler: (*Client).HandleHset,
-			Arity:   math.MinInt,
+			MinArity:   4,
+			MaxArity: -1,
 		},
 		"HGET": {
 			Handler: (*Client).HandleHget,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"HDEL": {
 			Handler: (*Client).HandleHdel,
-			Arity:   math.MinInt,
+			MinArity:   3,
+			MaxArity: -1,
 		},
 		"HEXISTS": {
 			Handler: (*Client).HandleHexists,
-			Arity:   3,
+			MinArity:   3,
+			MaxArity: 3,
 		},
 		"HLEN": {
 			Handler: (*Client).HandleHlen,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"HGETALL": {
 			Handler: (*Client).HandleHgetall,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"HKEYS": {
 			Handler: (*Client).HandleHkeys,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 		"HVALS": {
 			Handler: (*Client).HandleHvals,
-			Arity:   2,
+			MinArity:   2,
+			MaxArity: 2,
 		},
 	}
 }
 
 func Dispatcher(client *Client, request *Data) (Data, error) {
+	if request == nil {
+		return Data{}, errors.New("Empty request")
+	}
 	if request.Kind == KindArray && len(request.Arr) > 0 {
 		Args := request.Arr
 		handler, err := validateCommand(Args)
@@ -188,10 +231,13 @@ func Dispatcher(client *Client, request *Data) (Data, error) {
 		Response := handler.Handler(client, Args)
 		return Response, nil
 	}
-	return Data{}, errors.New("")
+	return Data{}, errors.New("Invalid request Format")
 }
 
 func validateCommand(Args []Data) (Command, error) {
+	if len(Args) == 0 {
+		return Command{}, errors.New("Empty command")
+	}
 	command := Args[0]
 	actual := len(Args)
 	switch command.Kind {
@@ -200,29 +246,30 @@ func validateCommand(Args []Data) (Command, error) {
 		if !ok {
 			return Command{}, errors.New("Command Does not Exist")
 		}
-		if !validateArity(handler.Arity, actual) {
+		if !validateArity(handler.MinArity, handler.MaxArity, actual) {
 			return Command{}, errors.New("Invalid number of Arguments")
 		}
-		if strings.ToUpper(string(command.BulkStr)) != "MSET" {
+		switch strings.ToUpper(string(command.BulkStr)) {
+		case "MSET", "HSET":
+			return handler, validateArgCount(actual-1)
+		default:
 			return handler, nil
 		}
-		err := validateArgCount(actual - 1)
-		if err != nil {
-			return Command{}, err
-		}
-		return handler, nil
+		
 
 	default:
 		return Command{}, errors.New("Invalid Command")
 	}
 }
 
-func validateArity(expected int, actual int) bool {
-	if expected > 0 {
-		return actual == expected
-	} else {
-		return actual <= -expected
+func validateArity(min int,max int, actual int) bool {
+	if actual < min {
+		return false
 	}
+	if max != -1 && actual > max {
+		return false
+	}
+	return true
 }
 
 func validateArgCount(length int) error {

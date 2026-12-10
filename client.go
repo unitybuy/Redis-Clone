@@ -1,9 +1,9 @@
 package main
 
 import (
-	"bufio"
+	//"bufio"
 	"net"
-	"time"
+	//"time"
 )
 
 type Client struct {
@@ -23,7 +23,7 @@ func (C *Client) handleConnection(clients <-chan struct{}) {
 		<-clients
 	}()
 
-	reader := bufio.NewReader(C.Conn) //reader = *bufio.Reader
+	/*reader := bufio.NewReader(C.Conn) //reader = *bufio.Reader
 	w := RESPWriter{writer: bufio.NewWriter(C.Conn)}
 	for {
 		if C.close {
@@ -44,5 +44,5 @@ func (C *Client) handleConnection(clients <-chan struct{}) {
 		if err != nil {
 			//do something
 		}
-	}
+	}*/
 }

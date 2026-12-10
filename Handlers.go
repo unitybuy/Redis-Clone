@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-
-
 type setOptions struct {
 	NX     bool
 	XX     bool
@@ -103,18 +101,19 @@ func handleOptions(Options []string) (setOptions, error) {
 			if Opts.Expiry != 0 || i+1 >= len(Options) {
 				return Opts, fmt.Errorf("Invalid Syntax")
 			}
-			Time, err := strconv.Atoi(Options[i+1])
-			if err != nil || Time <= 0 {
-				return Opts, fmt.Errorf("Invalid Syntax. %v is not a valid duration\n", Time)
-			}
+			var unit time.Duration
 			if strings.ToUpper(Options[i]) == "EX" {
-				Opts.Expiry = time.Duration(Time) * time.Second
+				unit = time.Second
 			} else {
-				Opts.Expiry = time.Duration(Time) * time.Millisecond
+				unit = time.Millisecond
+
 			}
-
+			duration, err := parseDuration(Options[i+1], unit)
+			if err != nil {
+				return Opts, err
+			}
+			Opts.Expiry = duration
 			i++
-
 		default:
 			return Opts, fmt.Errorf("syntax error")
 		}
@@ -151,9 +150,9 @@ func (c *Client) HandleExists(Args []Data) Data {
 
 func (c *Client) HandleMset(Args []Data) Data {
 	if len(Args)%2 == 0 {
-		return Data {
+		return Data{
 			Kind: KindError,
-			Err: errors.New("Err wrong number of arguments for 'mset' command"),
+			Err:  errors.New("Err wrong number of arguments for 'mset' command"),
 		}
 	}
 	Keys := make([]string, len(Args[1:])/2)
@@ -245,29 +244,37 @@ func (c *Client) HandleFlushAll(Args []Data) Data {
 
 func (c *Client) HandleExpire(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Expiry, err := strconv.Atoi(string(Args[2].BulkStr))
+	seconds, err := strconv.ParseInt(string(Args[2].BulkStr), 10, 64)
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
-	if Expiry <= 0 {
-        result := c.EDel(c.selectedDb, []string{Key})
-        return Data{Kind: KindInteger, Number: result}
-    }
-	result := c.ESetExpiry(c.selectedDb, Key, Expiry*1000)
+	if seconds <= 0 {
+		result := c.EDel(c.selectedDb, []string{Key})
+		return Data{Kind: KindInteger, Number: result}
+	}
+	expiry, err := parseDuration(strconv.FormatInt(seconds, 10), time.Second)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
+	}
+	result := c.ESetExpiry(c.selectedDb, Key, expiry)
 	return Data{Kind: KindInteger, Number: int64(result)}
 }
 
 func (c *Client) HandlePexpire(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Expiry, err := strconv.Atoi(string(Args[2].BulkStr))
+	milliSeconds, err := strconv.ParseInt(string(Args[2].BulkStr), 10, 64)
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not integer")}
 	}
-	if Expiry <= 0 {
-        result := c.EDel(c.selectedDb, []string{Key})
-        return Data{Kind: KindInteger, Number: result}
-    }
-	result := c.ESetExpiry(c.selectedDb, Key, Expiry)
+	if milliSeconds <= 0 {
+		result := c.EDel(c.selectedDb, []string{Key})
+		return Data{Kind: KindInteger, Number: result}
+	}
+	expiry, err := parseDuration(strconv.FormatInt(milliSeconds, 10), time.Millisecond)
+	if err != nil {
+		return Data{Kind: KindError, Err: err}
+	}
+	result := c.ESetExpiry(c.selectedDb, Key, expiry)
 	return Data{Kind: KindInteger, Number: int64(result)}
 }
 
@@ -318,7 +325,7 @@ func (c *Client) HandleLpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	count := 1
 	if len(Args) > 2 {
-		n,err := strconv.Atoi(string(Args[2].BulkStr))
+		n, err := strconv.Atoi(string(Args[2].BulkStr))
 		if err != nil {
 			return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
 		}
@@ -347,7 +354,7 @@ func (c *Client) HandleRpop(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
 	count := 1
 	if len(Args) > 2 {
-		n,err := strconv.Atoi(string(Args[2].BulkStr))
+		n, err := strconv.Atoi(string(Args[2].BulkStr))
 		if err != nil {
 			return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
 		}
@@ -373,11 +380,11 @@ func (c *Client) HandleRpop(Args []Data) Data {
 }
 func (c *Client) HandleLrange(Args []Data) Data {
 	Key := string(Args[1].BulkStr)
-	Start,err := strconv.Atoi(string(Args[2].BulkStr))
+	Start, err := strconv.Atoi(string(Args[2].BulkStr))
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
 	}
-	End,err := strconv.Atoi(string(Args[3].BulkStr))
+	End, err := strconv.Atoi(string(Args[3].BulkStr))
 	if err != nil {
 		return Data{Kind: KindError, Err: errors.New("Err value is not an integer or out of range")}
 	}

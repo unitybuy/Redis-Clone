@@ -56,7 +56,7 @@ func parser(r *bufio.Reader) (Data, error) {
 
 	case KindArray:
 		data.Arr, data.isNull, err = parseArray(r)
-		if parseErr != nil {
+		if err != nil {
 			return Data{}, err
 		}
 
