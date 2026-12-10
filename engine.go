@@ -176,7 +176,7 @@ func (e *Engine) EMset(selectedDb int, Keys []string, Values []Data) {
 	for i := range Keys {
 		db.Db[Keys[i]] = &Entry{Type: "string", Value: cloneData(Values[i])}
 	}
-	
+
 }
 
 func (e *Engine) EDel(selectedDb int, Keys []string) int64 {
@@ -415,7 +415,7 @@ func (e *Engine) EFlushDb(selectedDb int) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	db.Db = make(map[string]*Entry)
-	
+
 }
 
 func (e *Engine) EFlushAll() {
@@ -424,7 +424,7 @@ func (e *Engine) EFlushAll() {
 	for i := 0; i < 16; i++ {
 		e.Databases[i].Db = make(map[string]*Entry)
 	}
-	
+
 }
 
 func (e *Engine) ESetExpiry(selectedDb int, Key string, expiry time.Duration) int {
