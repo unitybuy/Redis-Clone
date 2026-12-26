@@ -16,12 +16,23 @@ const (
 type Server struct {
 	UpTime           time.Time
 	connectedClients int
+	Replay	bool
 }
 
 var S = Server{UpTime: time.Now(), connectedClients: 0}
 
 func main() {
 	engine := NewEngine()
+	err := Replay(engine)
+	if err != nil {
+		fmt.Printf("Error while RePlaying: %v", err)
+	}
+	aof, err := Open()
+	if err != nil {
+		fmt.Printf("%v", err)
+		os.Exit(1)
+	}
+	
 	listen, err := net.Listen("tcp", ":8080") //listening socket
 	if err != nil {
 		fmt.Printf("Error: %v", err)
