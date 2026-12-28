@@ -20,19 +20,20 @@ type Server struct {
 }
 
 var S = Server{UpTime: time.Now(), connectedClients: 0}
+var aof *AOF
 
 func main() {
 	engine := NewEngine()
-	err := Replay(engine)
-	if err != nil {
-		fmt.Printf("Error while RePlaying: %v", err)
-	}
+	
 	aof, err := Open()
 	if err != nil {
 		fmt.Printf("%v", err)
 		os.Exit(1)
 	}
-	
+	err = aof.Replay(engine)
+	if err != nil {
+		fmt.Printf("Error while RePlaying: %v", err)
+	}
 	listen, err := net.Listen("tcp", ":8080") //listening socket
 	if err != nil {
 		fmt.Printf("Error: %v", err)

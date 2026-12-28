@@ -5,14 +5,21 @@ import (
 	"os"
 	"sync"
 	"strconv"
-	"net"
+	"io"
 )
+type FsyncPolicy int
 
+const (
+    FsyncAlways FsyncPolicy = iota
+    FsyncEverySecond
+    FsyncNo
+)
 type AOF struct {
 	File *os.File
 	mu sync.Mutex
 	Dbindex int
 	write *RESPWriter
+	policy FsyncPolicy
 }
 
 
@@ -46,7 +53,7 @@ func (a *AOF) Append(comm Data, DbIndex int) error {
 	if err != nil {
 		return err
 	}
-	
+	err = a.Sync()
 	return nil
 }
 
@@ -60,13 +67,39 @@ func (a *AOF) Sync() error {
 	return a.File.Sync()
 }
 
-func Replay (E *Engine) error {
+func(a *AOF) Replay (E *Engine) error {
 	F,err := os.Open("persistence.aof")
 	if err != nil {
 		return err
 	}
+	defer F.Close()
 	S.Replay = true
-	var c net.Conn
-	cl := NewClient(c, E)
+	defer func() {S.Replay = false}()
+	client := &Client{Engine: E}
+	sc := bufio.NewReader(F)
+	    for {
+        data, err := parser(sc)
+
+        if err == io.EOF {
+            break
+        }
+
+        if err != nil {
+            return err
+        }
+
+        if err := a.ReplayCommand(client, data); err != nil {
+            return err
+        }
+    }
+	return nil
 	
+}
+
+func(a *AOF) ReplayCommand(client *Client, data Data) error {
+	response:= Dispatcher(client, &data)
+	if response.Kind == KindError {
+		return response.Err
+	}
+	return nil
 }

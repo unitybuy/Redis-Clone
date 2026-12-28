@@ -1,9 +1,10 @@
 package main
 
 import (
-	//"bufio"
+	"bufio"
 	"net"
-	//"time"
+	"time"
+	"log"
 )
 
 type Client struct {
@@ -23,7 +24,7 @@ func (C *Client) handleConnection(clients <-chan struct{}) {
 		<-clients
 	}()
 
-	/*reader := bufio.NewReader(C.Conn) //reader = *bufio.Reader
+	reader := bufio.NewReader(C.Conn) //reader = *bufio.Reader
 	w := RESPWriter{writer: bufio.NewWriter(C.Conn)}
 	for {
 		if C.close {
@@ -35,14 +36,16 @@ func (C *Client) handleConnection(clients <-chan struct{}) {
 		if err != nil {
 			//do something for err
 		}
-		result := engine(&data)  //executes command
+		result:= Dispatcher(C, &data)  //executes command
 		err = Writer(&w, result) //write response to client
 		if err != nil {
-			// dp spmething for err
+			log.Printf("failed to write response: %v", err)
+			return
 		}
 		err = w.Flush()
 		if err != nil {
-			//do something
+			log.Printf("Failed to flush response: %v", err)
+			return
 		}
-	}*/
+	}
 }
