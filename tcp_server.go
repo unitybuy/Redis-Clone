@@ -1,13 +1,14 @@
-// implementation of tcp_server logic for the redis-clone project
+
 package main
 
 import (
 	"context"
-	"fmt"
+	
+	"log"
 	"net"
-	"os"
-	"sync/atomic"
 	"os/signal"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -20,64 +21,123 @@ const (
 type Server struct {
 	UpTime           time.Time
 	connectedClients atomic.Int64
-	Replay	bool
+	Replay           bool
 }
 
 var S = Server{UpTime: time.Now()}
 var aof *AOF
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(),syscall.SIGINT,syscall.SIGTERM,)
 	defer stop()
+
 	engine := NewEngine()
+
 	var err error
 	aof, err = Open()
 	if err != nil {
-		fmt.Printf("%v", err)
-		os.Exit(1)
+		log.Printf("Error opening AOF: %v", err)
+		return
 	}
 	defer aof.File.Close()
-	err = aof.Replay(engine)
-	if err != nil {
-		fmt.Printf("Error while RePlaying: %v", err)
+
+	// Replay AOF before accepting connections.
+	if err := aof.Replay(engine); err != nil {
+		log.Printf("Error while replaying AOF: %v", err)
+		return
 	}
-	go func(ctx context.Context) {
+
+	// Start periodic AOF syncing.
+	syncDone := make(chan struct{})
+
+	go func() {
+		defer close(syncDone)
+
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+
 		for {
-			select{
+			select {
 			case <-ctx.Done():
 				return
-			default:
-				time.Sleep(1 * time.Second)
-				err  := aof.Sync()
-				if err != nil {
-					return 
+
+			case <-ticker.C:
+				if err := aof.Sync(); err != nil {
+					log.Printf("AOF sync error: %v", err)
 				}
 			}
 		}
-	}(ctx)
-	listen, err := net.Listen("tcp", ":8080") //listening socket
+	}()
+
+	// Start TCP listener.
+	listen, err := net.Listen("tcp", ":8080")
 	if err != nil {
-		fmt.Printf("Error: %v", err)
-		os.Exit(1)
+		log.Printf("Error starting server: %v", err)
+		stop()
+		<-syncDone
+		return
 	}
-	defer listen.Close()
-	clients := make(chan struct{}, maxClientLimit) //limits the number of clients connected concurrently
+
+	log.Println("Server listening on :8080")
+
+	// Close listener when shutdown is requested.
+	go func() {
+		<-ctx.Done()
+		_ = listen.Close()
+	}()
+
+	clients := make(chan struct{}, maxClientLimit)
+
+	var clientWG sync.WaitGroup
+
+	// Accept incoming connections.
 	for {
-		select{
-		case <-ctx.Done():
-			fmt.Println("Closing...")
-			_ = aof.Sync()
-			return
-		default:
-			conn, err := listen.Accept() //connection socket
-			if err != nil {
-				fmt.Printf("Error accepting : %v", err)
-				continue
+		conn, err := listen.Accept()
+
+		if err != nil {
+			if ctx.Err() != nil {
+				break
 			}
-			clients <- struct{}{}
-			_ = S.connectedClients.Add(1)
-			Client := NewClient(conn, engine)
-			go Client.handleConnection(ctx, clients) // goroutine to handle each incoming connection simultaneosly
+
+			log.Printf("Error accepting connection: %v", err)
+			break
 		}
+
+		// Acquire a client slot without blocking shutdown.
+		select {
+			case clients <- struct{}{}:
+
+			case <-ctx.Done():
+				_ = conn.Close()
+				break
+		}
+
+		if ctx.Err() != nil {
+			_ = conn.Close()
+			break
+		}
+		S.connectedClients.Add(1)
+		Client := NewClient(conn, engine)
+		clientWG.Add(1)
+		go func() {
+			defer clientWG.Done()
+			Client.handleConnection(ctx, clients)
+		}()
 	}
+
+	log.Println("Closing server...")
+
+	// Wait for existing clients to finish.
+	clientWG.Wait()
+
+	// Wait for periodic sync goroutine to exit.
+	stop()
+	<-syncDone
+
+	// Final AOF sync after all clients have finished.
+	if err := aof.Sync(); err != nil {
+		log.Printf("Final AOF sync failed: %v", err)
+	}
+
+	log.Println("Server shutdown complete")
 }

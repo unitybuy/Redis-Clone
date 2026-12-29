@@ -7,7 +7,6 @@ import (
 	"log"
 	"io"
 	"context"
-	"fmt"
 )
 
 type Client struct {
@@ -30,13 +29,12 @@ func (C *Client) handleConnection(ctx context.Context, clients <-chan struct{}) 
 
 	reader := bufio.NewReader(C.Conn) //reader = *bufio.Reader
 	w := RESPWriter{writer: bufio.NewWriter(C.Conn)}
+	stop := context.AfterFunc(ctx, func() {
+    C.Conn.Close()
+})
+defer stop()
+	
 	for {
-	select {
-		case <- ctx.Done():
-			_ = Writer(&w, Data{Kind: KindError, Err: fmt.Errorf("Err server closed")})
-			_ = w.Flush()
-			return
-		default:
 			if C.close {
 				return
 			}
@@ -65,6 +63,5 @@ func (C *Client) handleConnection(ctx context.Context, clients <-chan struct{}) 
 				log.Printf("Failed to flush response: %v", err)
 				return
 			}
-	}
 }
 }

@@ -76,6 +76,11 @@ func init() {
 			MaxArity: -1,
 			IsWrite: true,
 		},
+		"MGET": {
+			Handler: (*Client).HandleMget,
+			MinArity: 2,
+			MaxArity: -1,
+		},
 		"INCR": {
 			Handler:  (*Client).HandleIncr,
 			MinArity: 2,
@@ -310,8 +315,10 @@ func validateCommand(Args []Data) (Command, error) {
 			return Command{}, errors.New("Invalid number of Arguments")
 		}
 		switch strings.ToUpper(string(command.BulkStr)) {
-		case "MSET", "HSET":
+		case "MSET":
 			return handler, validateArgCount(actual - 1)
+		case "HSET":
+			return handler, validateArgCount(actual - 2)
 		default:
 			return handler, nil
 		}
