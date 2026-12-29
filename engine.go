@@ -115,6 +115,7 @@ func (e *Engine) Eget(selectedDb int, Key string) (Data, bool) {
 		return Data{}, false
 	}
 	value, ok := db.Db[Key]
+
 	if value.Type != "string" {
 		return Data{Kind: KindError, Err: fmt.Errorf("Err WRONGTYPE  Operation against a key holding the wrong kind of value")}, true
 	}

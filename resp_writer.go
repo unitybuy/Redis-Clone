@@ -92,19 +92,22 @@ func writeError(w *RESPWriter, Err error) {
 	w.WriteString("\r\n")
 }
 
-func writeArray(w *RESPWriter, Arr []Data, isNull bool) {
-	w.WriteByte('*')
-	w.WriteString("\r\n")
-	if !isNull {
-		w.WriteString(strconv.Itoa(len(Arr)))
-		for _, data := range Arr {
-			if w.err != nil {
-				break
-			}
-			w.err = Writer(w, data)
-		}
-	} else {
-		w.WriteString(strconv.Itoa(-1))
-		w.WriteString("\r\n")
-	}
+func writeArray(w *RESPWriter, arr []Data, isNull bool) {
+    w.WriteByte('*')
+
+    if isNull {
+        w.WriteString("-1\r\n")
+        return
+    }
+
+    w.WriteString(strconv.Itoa(len(arr)))
+    w.WriteString("\r\n")
+
+    for _, data := range arr {
+        if w.err != nil {
+            return
+        }
+
+        w.err = Writer(w, data)
+    }
 }

@@ -52,6 +52,12 @@ func init() {
 			MaxArity: 5,
 			IsWrite: true,
 		},
+		"GET": {
+			Handler: (*Client).HandleGet,
+			MinArity: 2,
+			MaxArity: 2,
+			IsWrite: false,
+		},
 		"DEL": {
 			Handler:  (*Client).HandleDel,
 			MinArity: 2,
@@ -86,6 +92,7 @@ func init() {
 			Handler:  (*Client).HandleIncr,
 			MinArity: 3,
 			MaxArity: 3,
+			IsWrite: true,
 		},
 		"DECRBY": {
 			Handler:  (*Client).HandleDecr,
@@ -269,7 +276,7 @@ func Dispatcher(client *Client, request *Data) Data {
 			return Data{Kind: KindError, Err: err}
 		}
 		Response := handler.Handler(client, Args)
-		if !S.Replay {
+		if S.Replay {
 			return Response
 		}
 		if !handler.IsWrite {

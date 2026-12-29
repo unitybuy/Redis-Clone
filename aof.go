@@ -9,17 +9,17 @@ import (
 )
 type FsyncPolicy int
 
-const (
+/*const (
     FsyncAlways FsyncPolicy = iota
     FsyncEverySecond
     FsyncNo
-)
+)*/
 type AOF struct {
 	File *os.File
 	mu sync.Mutex
 	Dbindex int
 	write *RESPWriter
-	policy FsyncPolicy
+
 }
 
 
@@ -53,14 +53,12 @@ func (a *AOF) Append(comm Data, DbIndex int) error {
 	if err != nil {
 		return err
 	}
-	err = a.Sync()
 	return nil
 }
 
 func (a *AOF) Sync() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
 	if err := a.write.Flush(); err != nil {
 		return err
 	}

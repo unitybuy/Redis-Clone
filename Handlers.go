@@ -52,7 +52,7 @@ func (c *Client) HandleQuit(Args []Data) Data {
 }
 
 func (c *Client) HandleInfo(_ []Data) Data {
-	BulkStr := fmt.Sprintf("UpTime : %v\nConnectedClients : %v\nNo.Of.Keys : %v\nCommandCount : %v\n", time.Since(S.UpTime), S.connectedClients, c.KeyCount(c.selectedDb), len(commands))
+	BulkStr := fmt.Sprintf("UpTime : %v\nConnectedClients : %v\nNo.Of.Keys : %v\nCommandCount : %v\n", time.Since(S.UpTime), S.connectedClients.Load(), c.KeyCount(c.selectedDb), len(commands))
 	return Data{Kind: KindBulkString, BulkStr: []byte(BulkStr)}
 }
 
@@ -122,12 +122,19 @@ func handleOptions(Options []string) (setOptions, error) {
 
 }
 
-func (c *Client) HandleGet(Args []Data) Data {
-	Key := string(Args[1].BulkStr)
-	Value, ok := c.Eget(c.selectedDb, Key)
-	Value.isNull = !ok
-	return Value
+func (c *Client) HandleGet(args []Data) Data {
+    Key := string(args[1].BulkStr)
 
+    Value, ok := c.Eget(c.selectedDb, Key)
+
+    if !ok {
+        return Data{
+            Kind:   KindBulkString,
+            isNull: true,
+        }
+    }
+
+    return Value
 }
 
 func (c *Client) HandleDel(Args []Data) Data {
